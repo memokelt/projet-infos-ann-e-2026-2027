@@ -1,0 +1,5 @@
+obj/
+crashTech
+*.o
+# le gros fichier de données (90 Mo) n'est pas versionné
+*big*.csv
