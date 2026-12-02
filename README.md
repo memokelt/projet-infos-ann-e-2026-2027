@@ -2,7 +2,7 @@
 
 Programme C qui calcule des statistiques sur les accidents de la route survenus en France entre 2005 et 2024 (données de l'ONISR).
 
-Projet préING2, CY Tech, 2026-2027.
+Projet préING2, CY Tech, 2026-2027, réalisé en binôme par **Sami Mosbah** et **Lohan Limea**.
 
 ## Compilation
 

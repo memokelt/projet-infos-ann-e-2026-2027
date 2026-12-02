@@ -1,10 +1,10 @@
 ---
 title: "Projet Crash Tech — Rapport"
 subtitle: "préING2 — 2026-2027"
-author: "[Nom 1] — [Nom 2] — [Nom 3] (groupe de TD [X])"
+author: "Sami Mosbah — Lohan Limea (groupe de TD [à compléter])"
 ---
 
-> **Brouillon : les parties entre crochets sont à compléter par le trinôme.**
+> **Brouillon : la répartition du travail et le planning sont une proposition à adapter à ce que chacun a réellement fait. Il reste à compléter le groupe de TD.**
 
 # 1. Présentation
 
@@ -16,7 +16,7 @@ Crash Tech est un programme C qui lit le fichier des accidents de la route de l'
 |------|-----------|---------------|
 | YEAR_DATA | tableau statique `YearStats[20]` | Le nombre d'années est connu (20) : accès direct par `année - 2005`. |
 | AGE_DATA | liste chaînée triée, un chaînon par âge | Le nombre d'âges n'est pas connu à l'avance. Chaque chaînon contient un tableau 4×3 de compteurs (type × genre), ce qui permet d'appliquer n'importe quel filtre sans relire le fichier. |
-| CRASH_DATA | AVL de clé année × 10^8^ + collision_id, et dans chaque nœud une liste de véhicules, chacun avec sa liste de victimes | Recherche en O(log n). L'équilibrage garde l'arbre à une hauteur de 21 pour 1,29 million d'accidents, même quand le fichier est trié. |
+| CRASH_DATA | AVL de clé année × 10^8^ + collision_id, et dans chaque nœud une liste de véhicules, chacun avec sa liste de victimes | Recherche en O(log n). L'équilibrage garde l'arbre à une hauteur de 21 à 24 pour 1,29 million d'accidents (21 avec le fichier trié, 24 avec le fichier mélangé). Sans équilibrage, un fichier trié transformerait l'arbre en liste. |
 
 **Lecture du fichier.** Le fichier est lu ligne par ligne avec `fgets`, sans jamais être chargé en entier en mémoire. Chaque champ est converti avec `strtol` et sa valeur est contrôlée. À la première anomalie, le programme s'arrête en indiquant le numéro de ligne et le nom de la colonne.
 
@@ -30,18 +30,17 @@ Crash Tech est un programme C qui lit le fichier des accidents de la route de l'
 
 | Membre | Tâches |
 |--------|--------|
-| [Nom 1] | [ex. lecture CSV, YEAR_DATA, Makefile] |
-| [Nom 2] | [ex. AGE_DATA, affichage de la pyramide] |
-| [Nom 3] | [ex. AVL, CRASH_DATA, bonus] |
-| Tous | Tests, README, rapport, préparation de la soutenance |
+| Sami Mosbah | Lecture et vérification du CSV (`csv.c`), module d'affichage (`ui.c`), mode `YEAR_DATA` et son bonus, mode `AGE_DATA` (liste chaînée, pyramide, filtres, tranches d'âge), Makefile |
+| Lohan Limea | Arbre AVL (`avl.c`), listes de véhicules et de victimes (`crash_list.c`), mode `CRASH_DATA`, mode bonus `PLACE_DU_MORT`, programme principal (`main.c`) |
+| Les deux | Tests (petits et gros fichiers, Valgrind, fichiers invalides), README, rapport, préparation de la soutenance |
 
 # 4. Planning de réalisation
 
 | Semaine | Travail réalisé |
 |---------|-----------------|
-| [Semaine 1] | [Lecture du sujet, choix des structures, lecture du CSV] |
-| [Semaine 2] | [YEAR_DATA, AGE_DATA, AVL] |
-| [Semaine 3] | [CRASH_DATA, bonus, tests, rapport] |
+| Semaine 1 | Lecture du sujet et des données, choix des structures, découpage en modules, Makefile. Sami : lecture du CSV. Lohan : AVL. |
+| Semaine 2 | Sami : `YEAR_DATA` puis `AGE_DATA`. Lohan : listes de véhicules et de victimes, `CRASH_DATA`. |
+| Semaine 3 | Bonus (tranches d'âge, meilleures/pires années, `PLACE_DU_MORT`), tests sur le gros fichier, Valgrind, README et rapport. Rendu le 12/12/2026. |
 
 # 5. Limitations
 
