@@ -153,26 +153,15 @@ void crash_data_run(const char *path)
     long choice;
     for (;;) {
         printf("\n  %s1%s. Rechercher un accident (année puis identifiant)\n", COL(CYAN), COL(RESET));
-        printf("  %s2%s. Rechercher par clé complète (ex : 200500000001)\n", COL(CYAN), COL(RESET));
         printf("  %s0%s. Quitter\n", COL(CYAN), COL(RESET));
-        if (!ui_read_long("  Votre choix : ", 0, 2, &choice) || choice == 0) {
+        if (!ui_read_long("  Votre choix : ", 0, 1, &choice) || choice == 0) {
             break;
         }
         long year, id;
-        if (choice == 1) {
-            if (!ui_read_long("  Année de l'accident : ", 1900, 2100, &year)
-                || !ui_read_long("  Identifiant (collision_id, ex : 1 ou 00000001) : ",
-                                 0, (long)KEY_FACTOR - 1, &id)) {
-                break;
-            }
-        } else {
-            long key;
-            if (!ui_read_long("  Clé (12 chiffres : AAAA + identifiant sur 8 chiffres) : ",
-                              190000000000L, 210099999999L, &key)) {
-                break;
-            }
-            year = key / (long)KEY_FACTOR;
-            id = key % (long)KEY_FACTOR;
+        if (!ui_read_long("  Année de l'accident : ", 1900, 2100, &year)
+            || !ui_read_long("  Identifiant (collision_id, ex : 1 ou 00000001) : ",
+                             0, (long)KEY_FACTOR - 1, &id)) {
+            break;
         }
         search_and_show(root, year, id);
     }

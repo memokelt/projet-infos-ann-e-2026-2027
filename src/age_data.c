@@ -16,21 +16,12 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
 /* Filtres choisis par l'utilisateur (0 = tous). */
 typedef struct {
     int type;     /* 0, 1 conducteur, 2 passager, 3 piéton */
     int gender;   /* 0, 1 masculin, 2 féminin */
-    int width;    /* largeur des tranches d'âge en années (1 = âge par âge) */
 } Filters;
-
-/* Regroupement de plusieurs âges consécutifs (tranche). */
-typedef struct {
-    int      age_min;
-    int      age_max;
-    uint32_t count[NB_TYPES][NB_GENDERS];
-} Bucket;
 
 /* ----------------------------- Liste chaînée ----------------------------- */
 
@@ -105,49 +96,11 @@ static unsigned long sum(const uint32_t count[NB_TYPES][NB_GENDERS], int type, i
     return total;
 }
 
-/* Regroupe la liste en tranches de width années dans buckets[].
- * Renvoie le nombre de tranches. */
-static int make_buckets(const AgeNode *head, int width, Bucket buckets[AGE_MAX + 1])
-{
-    int nb = 0;
-    const AgeNode *node = head;
-
-    while (node != NULL) {
-        Bucket *b = &buckets[nb++];
-        b->age_min = (node->age / width) * width;
-        b->age_max = b->age_min + width - 1;
-        if (b->age_max > AGE_MAX) {
-            b->age_max = AGE_MAX;          /* dernière tranche tronquée */
-        }
-        memset(b->count, 0, sizeof b->count);
-
-        while (node != NULL && node->age <= b->age_max) {
-            for (int t = 0; t < NB_TYPES; t++) {
-                for (int g = 0; g < NB_GENDERS; g++) {
-                    b->count[t][g] += node->count[t][g];
-                }
-            }
-            node = node->next;
-        }
-    }
-    return nb;
-}
-
-static void bucket_label(const Bucket *b, char *text, size_t size)
-{
-    if (b->age_min == b->age_max) {
-        snprintf(text, size, "%d", b->age_min);
-    } else {
-        snprintf(text, size, "%d-%d", b->age_min, b->age_max);
-    }
-}
-
 static void print_filters(const Filters *f)
 {
-    printf("  Filtres : type = %s%s%s, genre = %s%s%s, tranches de %d an(s)\n",
+    printf("  Filtres : type = %s%s%s, genre = %s%s%s\n",
            COL(BOLD), f->type ? label_user_type(f->type) : "Tous", COL(RESET),
-           COL(BOLD), f->gender ? label_gender(f->gender) : "Tous", COL(RESET),
-           f->width);
+           COL(BOLD), f->gender ? label_gender(f->gender) : "Tous", COL(RESET));
 }
 
 /* ------------------------- Vue 1 : pyramide par genre ------------------------- */
@@ -156,17 +109,24 @@ static void print_filters(const Filters *f)
 
 static void show_gender_pyramid(const AgeNode *head, const Filters *f)
 {
-    Bucket buckets[AGE_MAX + 1];
-    int nb = make_buckets(head, f->width, buckets);
+    /* La liste est triée du plus jeune au plus âgé, mais une pyramide
+     * s'affiche avec les plus âgés en haut : on range donc les chaînons
+     * dans un tableau pour pouvoir les parcourir à l'envers.
+     * Il y a au plus AGE_MAX + 1 âges différents. */
+    const AgeNode *nodes[AGE_MAX + 1];
+    int nb = 0;
     int show_men = (f->gender == 0 || f->gender == 1);
     int show_women = (f->gender == 0 || f->gender == 2);
-    unsigned long total = 0;
+    unsigned long total = 0, men = 0, women = 0;
     double max_pct = 0.0;
     char buf[UI_NUM_BUF];
 
-    /* 1er passage : total de la sélection (pour les pourcentages) */
-    for (int i = 0; i < nb; i++) {
-        total += sum(buckets[i].count, f->type, f->gender);
+    /* 1er passage : remplir le tableau et calculer les totaux */
+    for (const AgeNode *n = head; n != NULL; n = n->next) {
+        nodes[nb++] = n;
+        total += sum(n->count, f->type, f->gender);
+        men += sum(n->count, f->type, 1);
+        women += sum(n->count, f->type, 2);
     }
     if (total == 0) {
         printf("\n  Aucune victime ne correspond à ces filtres.\n");
@@ -174,15 +134,15 @@ static void show_gender_pyramid(const AgeNode *head, const Filters *f)
     }
     /* 2e passage : plus grand pourcentage (pour mettre les barres à l'échelle) */
     for (int i = 0; i < nb; i++) {
-        double m = show_men ? ui_percent(sum(buckets[i].count, f->type, 1), total) : 0;
-        double w = show_women ? ui_percent(sum(buckets[i].count, f->type, 2), total) : 0;
+        double m = show_men ? ui_percent(sum(nodes[i]->count, f->type, 1), total) : 0;
+        double w = show_women ? ui_percent(sum(nodes[i]->count, f->type, 2), total) : 0;
         max_pct = (m > max_pct) ? m : max_pct;
         max_pct = (w > max_pct) ? w : max_pct;
     }
 
     ui_title("Pyramide des âges par genre");
     print_filters(f);
-    printf("\n  %s       Âge   %s", COL(BOLD), COL(BLUE));
+    printf("\n  %s  Âge   %s", COL(BOLD), COL(BLUE));
     ui_pad_left("Hommes", HALF_WIDTH + 8);
     printf("%s │ %s", COL(RESET), COL(MAGENTA));
     ui_pad("Femmes", HALF_WIDTH + 8);
@@ -190,16 +150,12 @@ static void show_gender_pyramid(const AgeNode *head, const Filters *f)
 
     /* Affichage du plus âgé (en haut) au plus jeune (en bas) */
     for (int i = nb - 1; i >= 0; i--) {
-        char label[16];
-        bucket_label(&buckets[i], label, sizeof label);
-        double m = ui_percent(sum(buckets[i].count, f->type, 1), total);
-        double w = ui_percent(sum(buckets[i].count, f->type, 2), total);
+        double m = ui_percent(sum(nodes[i]->count, f->type, 1), total);
+        double w = ui_percent(sum(nodes[i]->count, f->type, 2), total);
         int len_m = (int)(m / max_pct * HALF_WIDTH + 0.5);
         int len_w = (int)(w / max_pct * HALF_WIDTH + 0.5);
 
-        printf("  ");
-        ui_pad_left(label, 9);
-        printf("   ");
+        printf("  %5d   ", nodes[i]->age);
         if (show_men) {
             printf("%6.2f%% %s", m, COL(BLUE));
             ui_repeat(" ", HALF_WIDTH - len_m);
@@ -219,11 +175,6 @@ static void show_gender_pyramid(const AgeNode *head, const Filters *f)
         printf("\n");
     }
 
-    unsigned long men = 0, women = 0;
-    for (int i = 0; i < nb; i++) {
-        men += sum(buckets[i].count, f->type, 1);
-        women += sum(buckets[i].count, f->type, 2);
-    }
     printf("\n  Total de la sélection : %s victimes", ui_num(total, buf));
     if (show_men && show_women) {
         printf("  (hommes %.1f %%, ", ui_percent(men, total));
@@ -241,18 +192,17 @@ static const char *TYPE_GLYPHS[NB_TYPES] = { " ", "█", "▓", "░" };
 
 static void show_type_distribution(const AgeNode *head, const Filters *f)
 {
-    Bucket buckets[AGE_MAX + 1];
-    int nb = make_buckets(head, f->width, buckets);
-    unsigned long total = 0, max_bucket = 0, per_type[NB_TYPES] = { 0 };
+    unsigned long total = 0, max_age_total = 0, per_type[NB_TYPES] = { 0 };
     char buf[UI_NUM_BUF];
 
-    for (int i = 0; i < nb; i++) {
-        unsigned long s = sum(buckets[i].count, f->type, f->gender);
+    /* 1er passage : totaux (pour les pourcentages et l'échelle des barres) */
+    for (const AgeNode *n = head; n != NULL; n = n->next) {
+        unsigned long s = sum(n->count, f->type, f->gender);
         total += s;
-        max_bucket = (s > max_bucket) ? s : max_bucket;
+        max_age_total = (s > max_age_total) ? s : max_age_total;
         for (int t = 1; t < NB_TYPES; t++) {
             if (f->type == 0 || f->type == t) {
-                per_type[t] += sum(buckets[i].count, t, f->gender);
+                per_type[t] += sum(n->count, t, f->gender);
             }
         }
     }
@@ -269,36 +219,33 @@ static void show_type_distribution(const AgeNode *head, const Filters *f)
                COL(RESET), label_user_type(t));
     }
     printf("\n  (pourcentages calculés sur l'ensemble de la sélection)\n\n");
-    printf("  %s      Âge   Conduct.  Passager    Piéton     Total%s\n", COL(BOLD), COL(RESET));
-    ui_separator(56 + BAR_WIDTH);
+    printf("  %s  Âge   Conduct.  Passager    Piéton     Total%s\n", COL(BOLD), COL(RESET));
+    ui_separator(52 + BAR_WIDTH);
 
-    for (int i = 0; i < nb; i++) {
-        char label[16];
-        unsigned long bucket_total = sum(buckets[i].count, f->type, f->gender);
-        bucket_label(&buckets[i], label, sizeof label);
+    /* 2e passage : une ligne par âge, du plus jeune au plus âgé */
+    for (const AgeNode *n = head; n != NULL; n = n->next) {
+        unsigned long age_total = sum(n->count, f->type, f->gender);
 
-        printf("  ");
-        ui_pad_left(label, 9);
-        printf(" ");
+        printf("  %5d ", n->age);
         for (int t = 1; t < NB_TYPES; t++) {
             if (f->type == 0 || f->type == t) {
-                printf(" %8.2f%%", ui_percent(sum(buckets[i].count, t, f->gender), total));
+                printf(" %8.2f%%", ui_percent(sum(n->count, t, f->gender), total));
             } else {
                 printf("         -");
             }
         }
-        printf(" %8.2f%%  ", ui_percent(bucket_total, total));
+        printf(" %8.2f%%  ", ui_percent(age_total, total));
 
-        /* Barre empilée : longueur ∝ total de la tranche, découpée par type.
+        /* Barre empilée : longueur ∝ total de cet âge, découpée par type.
          * On arrondit les longueurs cumulées pour que la somme soit exacte. */
-        double scale = (double)BAR_WIDTH / (double)max_bucket;
+        double scale = (double)BAR_WIDTH / (double)max_age_total;
         unsigned long cumul = 0;
         int drawn = 0;
         for (int t = 1; t < NB_TYPES; t++) {
             if (f->type != 0 && f->type != t) {
                 continue;
             }
-            cumul += sum(buckets[i].count, t, f->gender);
+            cumul += sum(n->count, t, f->gender);
             int end = (int)(cumul * scale + 0.5);
             printf("%s", COL(TYPE_COLORS[t]));
             ui_repeat(TYPE_GLYPHS[t], end - drawn);
@@ -307,8 +254,8 @@ static void show_type_distribution(const AgeNode *head, const Filters *f)
         }
         printf("\n");
     }
-    ui_separator(56 + BAR_WIDTH);
-    printf("  %s    Total ", COL(BOLD));
+    ui_separator(52 + BAR_WIDTH);
+    printf("  %sTotal ", COL(BOLD));
     for (int t = 1; t < NB_TYPES; t++) {
         printf(" %8.2f%%", ui_percent(per_type[t], total));
     }
@@ -338,7 +285,7 @@ void age_data_run(const char *path)
 {
     unsigned long unknown;
     AgeNode *head = load(path, &unknown);
-    Filters filters = { 0, 0, 1 };
+    Filters filters = { 0, 0 };
     char buf[UI_NUM_BUF];
 
     /* Infos générales */
@@ -383,26 +330,16 @@ void age_data_run(const char *path)
         printf("  %s1%s. Pyramide des âges par genre\n", COL(CYAN), COL(RESET));
         printf("  %s2%s. Répartition par type d'usager\n", COL(CYAN), COL(RESET));
         printf("  %s3%s. Modifier les filtres (type d'usager / genre)\n", COL(CYAN), COL(RESET));
-        printf("  %s4%s. Modifier la largeur des tranches d'âge (bonus)\n", COL(CYAN), COL(RESET));
         printf("  %s0%s. Quitter\n", COL(CYAN), COL(RESET));
-        if (!ui_read_long("  Votre choix : ", 0, 4, &choice) || choice == 0) {
+        if (!ui_read_long("  Votre choix : ", 0, 3, &choice) || choice == 0) {
             break;
         }
         if (choice == 1) {
             show_gender_pyramid(head, &filters);
         } else if (choice == 2) {
             show_type_distribution(head, &filters);
-        } else if (choice == 3) {
-            if (!ask_filters(&filters)) {
-                break;
-            }
-        } else {
-            long width;
-            if (!ui_read_long("  Largeur des tranches en années (1 = âge par âge, ex : 5 ou 10) : ",
-                              1, AGE_MAX + 1, &width)) {
-                break;
-            }
-            filters.width = (int)width;
+        } else if (!ask_filters(&filters)) {
+            break;
         }
     }
 

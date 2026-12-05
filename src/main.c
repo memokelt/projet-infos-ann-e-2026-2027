@@ -2,11 +2,10 @@
  * main.c — Point d'entrée de Crash Tech.
  *
  * Utilisation : ./crashTech <MODE> <fichier.csv>
- * Modes : YEAR_DATA, AGE_DATA, CRASH_DATA, PLACE_DU_MORT (bonus)
+ * Modes : YEAR_DATA, AGE_DATA, CRASH_DATA
  */
 #include "age_data.h"
 #include "crash_data.h"
-#include "place_data.h"
 #include "ui.h"
 #include "year_data.h"
 
@@ -22,10 +21,9 @@ typedef struct {
 } Mode;
 
 static const Mode MODES[] = {
-    { "YEAR_DATA",     year_data_run,  "statistiques par année (tableau statique)" },
-    { "AGE_DATA",      age_data_run,   "pyramide des âges (liste chaînée)" },
-    { "CRASH_DATA",    crash_data_run, "recherche d'un accident (AVL)" },
-    { "PLACE_DU_MORT", place_data_run, "décès à la place du passager avant (bonus)" },
+    { "YEAR_DATA",  year_data_run,  "statistiques par année (tableau statique)" },
+    { "AGE_DATA",   age_data_run,   "pyramide des âges (liste chaînée)" },
+    { "CRASH_DATA", crash_data_run, "recherche d'un accident (AVL)" },
 };
 #define NB_MODES (sizeof MODES / sizeof MODES[0])
 
@@ -33,7 +31,7 @@ static void print_usage(const char *program)
 {
     fprintf(stderr, "Utilisation : %s <MODE> <fichier.csv>\n\nModes disponibles :\n", program);
     for (size_t i = 0; i < NB_MODES; i++) {
-        fprintf(stderr, "  %-14s %s\n", MODES[i].name, MODES[i].description);
+        fprintf(stderr, "  %-11s %s\n", MODES[i].name, MODES[i].description);
     }
     fprintf(stderr, "\nExemple : %s YEAR_DATA data/small_sorted.csv\n", program);
 }

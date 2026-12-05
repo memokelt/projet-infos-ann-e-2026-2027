@@ -140,112 +140,6 @@ static void show_year(const YearStats stats[NB_YEARS], int year)
            ui_percent(s->severity[2], s->nb_victims));
 }
 
-/* Tableau récapitulatif de toutes les années. */
-static void show_summary(const YearStats stats[NB_YEARS])
-{
-    char buf[UI_NUM_BUF];
-    unsigned long total[6] = { 0 };
-
-    ui_title("Récapitulatif 2005 - 2024");
-    const char *headers[6] = { "Accidents", "Impliqués", "Tués", "B. graves", "B. légers", "Indemnes" };
-    int header_widths[6] = { 12, 12, 11, 12, 12, 12 };
-    printf("  %sAnnée", COL(BOLD));
-    for (int k = 0; k < 6; k++) {
-        ui_pad_left(headers[k], header_widths[k]);
-    }
-    printf("%s\n", COL(RESET));
-    ui_separator(80);
-
-    for (int i = 0; i < NB_YEARS; i++) {
-        const YearStats *s = &stats[i];
-        unsigned long values[6] = { s->nb_crashes, s->nb_victims, s->severity[2],
-                                    s->severity[3], s->severity[4], s->severity[1] };
-        printf("  %d", FIRST_YEAR + i);
-        int widths[6] = { 12, 12, 11, 12, 12, 12 };
-        for (int k = 0; k < 6; k++) {
-            ui_pad_left(ui_num(values[k], buf), widths[k]);
-            total[k] += values[k];
-        }
-        printf("\n");
-    }
-    ui_separator(80);
-    printf("  %sTotal", COL(BOLD));
-    int widths[6] = { 11, 12, 11, 12, 12, 12 };
-    for (int k = 0; k < 6; k++) {
-        ui_pad_left(ui_num(total[k], buf), widths[k]);
-    }
-    printf("%s\n", COL(RESET));
-}
-
-/* ------------------- Bonus : meilleure / pire année ------------------- */
-
-#define NB_CRITERIA 7
-
-static const char *CRITERIA_NAMES[NB_CRITERIA] = {
-    "Accidents", "Personnes impliquées", "Tués", "Blessés graves",
-    "Blessés légers", "Blessés (total)", "Taux de mortalité"
-};
-
-/* Valeur d'un critère pour une année (plus c'est grand, pire c'est). */
-static double criterion_value(const YearStats *s, int criterion)
-{
-    switch (criterion) {
-    case 0: return s->nb_crashes;
-    case 1: return s->nb_victims;
-    case 2: return s->severity[2];
-    case 3: return s->severity[3];
-    case 4: return s->severity[4];
-    case 5: return (double)s->severity[3] + s->severity[4];
-    default: return ui_percent(s->severity[2], s->nb_victims);
-    }
-}
-
-static void print_criterion_value(double value, int criterion)
-{
-    char buf[UI_NUM_BUF];
-    char text[UI_NUM_BUF + 4];
-    if (criterion == NB_CRITERIA - 1) {
-        snprintf(text, sizeof text, "%.2f %%", value);
-    } else {
-        snprintf(text, sizeof text, "%s", ui_num((unsigned long)value, buf));
-    }
-    ui_pad_left(text, 10);
-}
-
-static void show_best_worst(const YearStats stats[NB_YEARS])
-{
-    ui_title("Meilleures et pires années");
-    printf("  %sCritère                 Meilleure année          Pire année%s\n",
-           COL(BOLD), COL(RESET));
-    ui_separator(68);
-
-    for (int c = 0; c < NB_CRITERIA; c++) {
-        int best = -1, worst = -1;
-        for (int i = 0; i < NB_YEARS; i++) {
-            if (stats[i].nb_victims == 0) {
-                continue;                        /* année absente du fichier */
-            }
-            double v = criterion_value(&stats[i], c);
-            if (best < 0 || v < criterion_value(&stats[best], c)) {
-                best = i;
-            }
-            if (worst < 0 || v > criterion_value(&stats[worst], c)) {
-                worst = i;
-            }
-        }
-        printf("  ");
-        ui_pad(CRITERIA_NAMES[c], 22);
-        printf("%s  %d ", COL(GREEN), FIRST_YEAR + best);
-        print_criterion_value(criterion_value(&stats[best], c), c);
-        printf("%s     %s%d ", COL(RESET), COL(RED), FIRST_YEAR + worst);
-        print_criterion_value(criterion_value(&stats[worst], c), c);
-        printf("%s\n", COL(RESET));
-    }
-    printf("\n  %s(meilleure = valeur la plus faible, pire = la plus élevée ;\n"
-           "   seules les années présentes dans le fichier sont comparées)%s\n",
-           COL(DIM), COL(RESET));
-}
-
 /* Point d'entrée du mode YEAR_DATA. */
 void year_data_run(const char *path)
 {
@@ -273,23 +167,15 @@ void year_data_run(const char *path)
     long choice;
     for (;;) {
         printf("\n  %s1%s. Consulter une année\n", COL(CYAN), COL(RESET));
-        printf("  %s2%s. Tableau récapitulatif de toutes les années\n", COL(CYAN), COL(RESET));
-        printf("  %s3%s. Meilleures et pires années (bonus)\n", COL(CYAN), COL(RESET));
         printf("  %s0%s. Quitter\n", COL(CYAN), COL(RESET));
-        if (!ui_read_long("  Votre choix : ", 0, 3, &choice) || choice == 0) {
+        if (!ui_read_long("  Votre choix : ", 0, 1, &choice) || choice == 0) {
             break;
         }
-        if (choice == 1) {
-            long year;
-            if (!ui_read_long("  Année (2005-2024) : ", FIRST_YEAR, LAST_YEAR, &year)) {
-                break;
-            }
-            show_year(stats, (int)year);
-        } else if (choice == 2) {
-            show_summary(stats);
-        } else {
-            show_best_worst(stats);
+        long year;
+        if (!ui_read_long("  Année (2005-2024) : ", FIRST_YEAR, LAST_YEAR, &year)) {
+            break;
         }
+        show_year(stats, (int)year);
     }
     printf("  Au revoir !\n");
 }
