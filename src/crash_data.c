@@ -16,30 +16,31 @@
 
 #include <stdio.h>
 
-static CrashNode *load(const char *path, unsigned long *nb_crashes, unsigned long *nb_lines)
+static Arbre *load(const char *path, unsigned long *nb_crashes, unsigned long *nb_lines)
 {
     CsvReader reader;
     Record rec;
-    CrashNode *root = NULL;
-    CrashNode *last = NULL;
+    Arbre *root = NULL;
+    Arbre *last = NULL;
 
     *nb_crashes = 0;
     csv_open(&reader, path);
     while (csv_next(&reader, &rec)) {
         uint64_t key = avl_make_key(rec.year, rec.collision_id);
-        CrashNode *crash;
+        Arbre *crash;
 
-        if (last != NULL && last->key == key) {
+        if (last != NULL && last->cle == key) {
             crash = last;
         } else {
-            root = avl_insert(root, key, &crash);
-            if (crash->vehicles == NULL) {
+                        int h = 0;
+            root = insertionAVL(root, key, &h, &crash);
+            if (crash->vehicules == NULL) {
                 (*nb_crashes)++;                 /* nœud qui vient d'être créé */
             }
             last = crash;
         }
 
-        Vehicle *vehicle = vehicle_get_or_add(&crash->vehicles, rec.vehicle_id, rec.purpose);
+        Vehicle *vehicle = vehicle_get_or_add(&crash->vehicules, rec.vehicle_id, rec.purpose);
 
         Victim victim;
         int age = (int)rec.year - (int)rec.birth_year;
@@ -68,15 +69,15 @@ static const char *severity_color(int code)
 }
 
 /* Affiche le récapitulatif complet d'un accident. */
-static void show_crash(const CrashNode *crash)
+static void show_crash(const Arbre *crash)
 {
-    int year = (int)(crash->key / KEY_FACTOR);
-    unsigned long id = (unsigned long)(crash->key % KEY_FACTOR);
+    int year = (int)(crash->cle / KEY_FACTOR);
+    unsigned long id = (unsigned long)(crash->cle % KEY_FACTOR);
     int nb_vehicles = 0, nb_victims = 0;
     int by_severity[5] = { 0 };
     char title[64];
 
-    for (const Vehicle *v = crash->vehicles; v != NULL; v = v->next) {
+    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->next) {
         nb_vehicles++;
         for (const Victim *p = v->victims; p != NULL; p = p->next) {
             nb_victims++;
@@ -93,7 +94,7 @@ static void show_crash(const CrashNode *crash)
            COL(RED), by_severity[2], COL(RESET), COL(YELLOW), by_severity[3], COL(RESET),
            COL(CYAN), by_severity[4], COL(RESET), COL(GREEN), by_severity[1], COL(RESET));
 
-    for (const Vehicle *v = crash->vehicles; v != NULL; v = v->next) {
+    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->next) {
         printf("\n  %s┌─ Véhicule %u%s  —  trajet : %s\n",
                COL(BOLD), v->id, COL(RESET), label_purpose(v->purpose));
         printf("  │  %s", COL(DIM));
@@ -127,10 +128,9 @@ static void show_crash(const CrashNode *crash)
 }
 
 /* Recherche puis affichage, avec message si l'accident n'existe pas. */
-static void search_and_show(const CrashNode *root, long year, long id)
+static void search_and_show(const Arbre *root, long year, long id)
 {
-    const CrashNode *crash = avl_search((CrashNode *)root,
-                                        avl_make_key((uint16_t)year, (uint32_t)id));
+        const Arbre *crash = recherche((Arbre *)root, avl_make_key((uint16_t)year, (uint32_t)id));
     if (crash == NULL) {
         printf("\n  %sAucun accident ne correspond à l'année %ld et à l'identifiant %08ld.%s\n",
                COL(YELLOW), year, id, COL(RESET));
@@ -143,12 +143,12 @@ void crash_data_run(const char *path)
 {
     unsigned long nb_crashes, nb_lines;
     char buf[UI_NUM_BUF];
-    CrashNode *root = load(path, &nb_crashes, &nb_lines);
+    Arbre *root = load(path, &nb_crashes, &nb_lines);
 
     ui_title("CRASH TECH — Recherche d'un accident");
     printf("  %s accidents chargés", ui_num(nb_crashes, buf));
     printf(" (%s personnes impliquées).\n", ui_num(nb_lines, buf));
-    printf("  %sHauteur de l'AVL : %d%s\n", COL(DIM), avl_height(root), COL(RESET));
+    printf("  %sHauteur de l'AVL : %d%s\n", COL(DIM), hauteur(root), COL(RESET));
 
     long choice;
     for (;;) {
@@ -166,6 +166,6 @@ void crash_data_run(const char *path)
         search_and_show(root, year, id);
     }
 
-    avl_free(root);
+    libererArbre(root);
     printf("  Au revoir !\n");
 }

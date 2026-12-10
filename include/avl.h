@@ -13,18 +13,19 @@
 
 #define KEY_FACTOR 100000000ULL   /* collision_id tient sur 8 chiffres */
 
-typedef struct CrashNode {
-    struct CrashNode *left;
-    struct CrashNode *right;
-    Vehicle          *vehicles;   /* liste des véhicules de l'accident */
-    uint64_t          key;
-    int8_t            height;     /* hauteur du sous-arbre (feuille = 1) */
-} CrashNode;
+typedef struct Arbre {
+    uint64_t       cle;        // année * 100000000 + collision_id
+    Vehicle      *vehicules;  // liste des véhicules de l'accident
+    struct Arbre  *fg;         // fils gauche
+    struct Arbre  *fd;         // fils droit
+    int            equilibre;  // hauteur(fd) - hauteur(fg)
+} Arbre;
 
-uint64_t   avl_make_key(uint16_t year, uint32_t collision_id);
-CrashNode *avl_insert(CrashNode *root, uint64_t key, CrashNode **node);
-CrashNode *avl_search(CrashNode *root, uint64_t key);
-int        avl_height(const CrashNode *root);
-void       avl_free(CrashNode *root);
+uint64_t avl_make_key(uint16_t year, uint32_t collision_id);   // on la garde
+Arbre   *creerArbre(uint64_t cle);
+Arbre   *insertionAVL(Arbre *a, uint64_t cle, int *h, Arbre **trouve);
+Arbre   *recherche(Arbre *a, uint64_t cle);
+int      hauteur(Arbre *a);
+void     libererArbre(Arbre *a);
 
 #endif

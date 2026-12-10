@@ -1,11 +1,9 @@
 /*
- * avl.c — Arbre binaire de recherche équilibré (AVL).
+ * avl.c — Arbre AVL d'accidents (algorithmes du cours Informatique 3, chapitre V).
  *
- * Après chaque insertion, on remonte le chemin et on rééquilibre les nœuds
- * dont le facteur d'équilibre (hauteur gauche - hauteur droite) vaut ±2,
- * à l'aide de rotations simples ou doubles. La hauteur reste en O(log n),
- * donc recherche et insertion se font en O(log n) même si le fichier est trié
- * (un arbre binaire non équilibré dégénérerait alors en liste).
+ * Chaque nœud contient un champ equilibre = hauteur(fd) - hauteur(fg).
+ * Après une insertion, on met à jour les équilibres en remontant
+ * (paramètre h), et on rééquilibre par rotations quand |equilibre| = 2.
  */
 #include "avl.h"
 #include "ui.h"
@@ -17,112 +15,182 @@ uint64_t avl_make_key(uint16_t year, uint32_t collision_id)
     return (uint64_t)year * KEY_FACTOR + collision_id;
 }
 
-static int height(const CrashNode *node)
+/* ---------------------- Création d'un nœud ---------------------- */
+
+Arbre *creerArbre(uint64_t cle)
 {
-    return (node == NULL) ? 0 : node->height;
+    Arbre *noeud = xcalloc(1, sizeof(Arbre));  // malloc + vérification NULL
+    noeud->cle = cle;
+    noeud->vehicules = NULL;   // pas encore de véhicule
+    noeud->fg = NULL;          // pas de fils à la création
+    noeud->fd = NULL;
+    noeud->equilibre = 0;      // une feuille est équilibrée
+    return noeud;
 }
 
-static void update_height(CrashNode *node)
-{
-    int left = height(node->left);
-    int right = height(node->right);
-    node->height = (int8_t)(1 + (left > right ? left : right));
-}
+/* ---------------------- Petites fonctions utiles ---------------------- */
 
-/*        y              x
- *       / \            / \
- *      x   C   ==>    A   y
- *     / \                / \
- *    A   B              B   C        */
-static CrashNode *rotate_right(CrashNode *y)
+static int max(int a, int b)
 {
-    CrashNode *x = y->left;
-    y->left = x->right;
-    x->right = y;
-    update_height(y);
-    update_height(x);
-    return x;
-}
-
-/* Rotation symétrique de la précédente. */
-static CrashNode *rotate_left(CrashNode *x)
-{
-    CrashNode *y = x->right;
-    x->right = y->left;
-    y->left = x;
-    update_height(x);
-    update_height(y);
-    return y;
-}
-
-/* Rééquilibre node si nécessaire et renvoie la nouvelle racine du sous-arbre. */
-static CrashNode *rebalance(CrashNode *node)
-{
-    update_height(node);
-    int balance = height(node->left) - height(node->right);
-
-    if (balance > 1) {                                   /* trop lourd à gauche */
-        if (height(node->left->left) < height(node->left->right)) {
-            node->left = rotate_left(node->left);        /* cas gauche-droite */
-        }
-        return rotate_right(node);
+    if (a > b) {
+        return a;
     }
-    if (balance < -1) {                                  /* trop lourd à droite */
-        if (height(node->right->right) < height(node->right->left)) {
-            node->right = rotate_right(node->right);     /* cas droite-gauche */
-        }
-        return rotate_left(node);
-    }
-    return node;
+    return b;
 }
+
+static int min(int a, int b)
+{
+    if (a < b) {
+        return a;
+    }
+    return b;
+}
+
+static int max3(int a, int b, int c)
+{
+    return max(max(a, b), c);
+}
+
+static int min3(int a, int b, int c)
+{
+    return min(min(a, b), c);
+}
+
+/* ---------------------- Rotations ---------------------- */
+
+/* Rotation simple à gauche : le fils droit (pivot) devient la racine. */
+static Arbre *rotationGauche(Arbre *a)
+{
+    Arbre *pivot = a->fd;
+    int eq_a = a->equilibre;
+    int eq_p = pivot->equilibre;
+
+    a->fd = pivot->fg;
+    pivot->fg = a;
+
+    a->equilibre = eq_a - max(eq_p, 0) - 1;
+    pivot->equilibre = min3(eq_a - 2, eq_a + eq_p - 2, eq_p - 1);
+    return pivot;   // le pivot est la nouvelle racine du sous-arbre
+}
+
+/* Rotation simple à droite : le fils gauche (pivot) devient la racine. */
+static Arbre *rotationDroite(Arbre *a)
+{
+    Arbre *pivot = a->fg;
+    int eq_a = a->equilibre;
+    int eq_p = pivot->equilibre;
+
+    a->fg = pivot->fd;
+    pivot->fd = a;
+
+    a->equilibre = eq_a - min(eq_p, 0) + 1;
+    pivot->equilibre = max3(eq_a + 2, eq_a + eq_p + 2, eq_p + 1);
+    return pivot;
+}
+
+/* Double rotation gauche : rotation droite du fils droit, puis rotation gauche. */
+static Arbre *doubleRotationGauche(Arbre *a)
+{
+    a->fd = rotationDroite(a->fd);
+    return rotationGauche(a);
+}
+
+/* Double rotation droite : rotation gauche du fils gauche, puis rotation droite. */
+static Arbre *doubleRotationDroite(Arbre *a)
+{
+    a->fg = rotationGauche(a->fg);
+    return rotationDroite(a);
+}
+
+/* Choisit la bonne rotation selon l'équilibre du nœud. */
+static Arbre *equilibrerAVL(Arbre *a)
+{
+    if (a->equilibre >= 2) {                 // sous-arbre droit trop profond
+        if (a->fd->equilibre >= 0) {
+            return rotationGauche(a);
+        }
+        return doubleRotationGauche(a);
+    }
+    if (a->equilibre <= -2) {                // sous-arbre gauche trop profond
+        if (a->fg->equilibre <= 0) {
+            return rotationDroite(a);
+        }
+        return doubleRotationDroite(a);
+    }
+    return a;                                // déjà équilibré
+}
+
+/* ---------------------- Insertion ---------------------- */
 
 /*
- * Insère la clé si elle n'existe pas encore.
- * *node reçoit le nœud (nouveau ou déjà existant) qui porte cette clé.
- * Renvoie la nouvelle racine de l'arbre.
+ * Insère la clé dans l'AVL (si elle n'y est pas déjà).
+ *   h      : variation de hauteur, utilisée en remontant (comme dans le cours)
+ *   trouve : reçoit le nœud qui porte cette clé (nouveau ou déjà existant)
+ * Renvoie la nouvelle racine du sous-arbre.
  */
-CrashNode *avl_insert(CrashNode *root, uint64_t key, CrashNode **node)
+Arbre *insertionAVL(Arbre *a, uint64_t cle, int *h, Arbre **trouve)
 {
-    if (root == NULL) {
-        CrashNode *created = xcalloc(1, sizeof *created);
-        created->key = key;
-        created->height = 1;
-        *node = created;
-        return created;
+    if (a == NULL) {                         // place libre : on crée le nœud
+        *h = 1;
+        a = creerArbre(cle);
+        *trouve = a;
+        return a;
+    } else if (cle < a->cle) {               // à gauche
+        a->fg = insertionAVL(a->fg, cle, h, trouve);
+        *h = -*h;
+    } else if (cle > a->cle) {               // à droite
+        a->fd = insertionAVL(a->fd, cle, h, trouve);
+    } else {                                 // clé déjà présente
+        *h = 0;
+        *trouve = a;
+        return a;
     }
-    if (key < root->key) {
-        root->left = avl_insert(root->left, key, node);
-    } else if (key > root->key) {
-        root->right = avl_insert(root->right, key, node);
+
+    if (*h != 0) {                           // la hauteur a changé en dessous
+        a->equilibre = a->equilibre + *h;
+        a = equilibrerAVL(a);
+        if (a->equilibre == 0) {
+            *h = 0;                          // les ancêtres ne changent plus
+        } else {
+            *h = 1;
+        }
+    }
+    return a;
+}
+
+/* ---------------------- Recherche ---------------------- */
+
+Arbre *recherche(Arbre *a, uint64_t cle)
+{
+    if (a == NULL) {
+        return NULL;                         // pas trouvé
+    } else if (cle == a->cle) {
+        return a;                            // trouvé
+    } else if (cle < a->cle) {
+        return recherche(a->fg, cle);        // on cherche à gauche
     } else {
-        *node = root;           /* accident déjà présent : rien à rééquilibrer */
-        return root;
+        return recherche(a->fd, cle);        // on cherche à droite
     }
-    return rebalance(root);
 }
 
-/* Recherche itérative : renvoie le nœud ou NULL. */
-CrashNode *avl_search(CrashNode *root, uint64_t key)
+/* ---------------------- Hauteur et libération ---------------------- */
+
+int hauteur(Arbre *a)
 {
-    while (root != NULL && root->key != key) {
-        root = (key < root->key) ? root->left : root->right;
+    if (a == NULL) {
+        return 0;
     }
-    return root;
+    return 1 + max(hauteur(a->fg), hauteur(a->fd));
 }
 
-int avl_height(const CrashNode *root)
+/* Libère l'arbre : d'abord les fils, puis le nœud (parcours postfixe). */
+void libererArbre(Arbre *a)
 {
-    return height(root);
-}
-
-/* Libération en parcours postfixe (enfants avant le parent). */
-void avl_free(CrashNode *root)
-{
-    if (root == NULL) {
+    if (a == NULL) {
         return;
     }
-    avl_free(root->left);
-    avl_free(root->right);
-    vehicle_list_free(root->vehicles);
-    free(root);
+    libererArbre(a->fg);
+    libererArbre(a->fd);
+    vehicle_list_free(a->vehicules);
+    free(a);
 }
