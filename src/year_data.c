@@ -4,13 +4,13 @@
  * Les statistiques sont stockées dans un tableau statique de NB_YEARS cases
  * (une case par année, indice = année - FIRST_YEAR).
  *
- * Pour compter les accidents DISTINCTS d'une année (une ligne = une victime,
- * donc un accident apparaît sur plusieurs lignes), on utilise pendant le
- * chargement un tableau de bits par année : le bit n°collision_id passe à 1
- * la première fois que l'accident est rencontré. Cela marche que le fichier
- * soit trié ou mélangé, et ne coûte que 1 bit par identifiant
- * (~11 Ko par année pour le gros fichier). Ces tableaux sont libérés juste
- * après le chargement.
+ * Un accident occupe plusieurs lignes (une par personne impliquée). Pour ne
+ * compter chaque accident qu'une fois, on utilise pour chaque année un tableau
+ * vu[] de 0 et de 1 : vu[id] passe à 1 la première fois qu'on rencontre
+ * l'accident numéro id. Comme il faut connaître la taille d'un tableau avant
+ * de l'allouer, on lit le fichier deux fois :
+ *   1er passage : on cherche le plus grand numéro d'accident (max_id) ;
+ *   2e passage  : on remplit les statistiques.
  */
 #include "year_data.h"
 #include "csv.h"
@@ -20,35 +20,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Tableau de bits qui s'agrandit automatiquement. */
-typedef struct {
-    uint8_t *bits;
-    uint32_t size;      /* taille en octets */
-} BitSet;
-
-/* Met le bit index à 1. Renvoie l'ancienne valeur du bit (1 = déjà vu). */
-static int bitset_test_and_set(BitSet *set, uint32_t index)
+/* 1er passage : renvoie le plus grand collision_id du fichier. */
+static uint32_t chercherMaxId(const char *path)
 {
-    uint32_t byte = index / 8;
+    CsvReader reader;
+    Record rec;
+    uint32_t max_id = 0;
 
-    if (byte >= set->size) {
-        uint32_t new_size = (set->size > 0) ? set->size : 1024;
-        while (new_size <= byte) {
-            new_size *= 2;
+    csv_open(&reader, path);
+    while (csv_next(&reader, &rec)) {
+        if (rec.collision_id > max_id) {
+            max_id = rec.collision_id;
         }
-        uint8_t *tmp = realloc(set->bits, new_size);
-        if (tmp == NULL) {
-            fatal_error("mémoire insuffisante pendant le comptage des accidents");
-        }
-        memset(tmp + set->size, 0, new_size - set->size);
-        set->bits = tmp;
-        set->size = new_size;
     }
-
-    uint8_t mask = (uint8_t)(1u << (index % 8));
-    int already_seen = (set->bits[byte] & mask) != 0;
-    set->bits[byte] |= mask;
-    return already_seen;
+    csv_close(&reader);
+    return max_id;
 }
 
 /* Remplit stats[] à partir du fichier. Renvoie le nombre de lignes ignorées
@@ -57,31 +43,37 @@ static unsigned long load(const char *path, YearStats stats[NB_YEARS])
 {
     CsvReader reader;
     Record rec;
-    BitSet seen[NB_YEARS];
+    char *vu[NB_YEARS];          // vu[année][id] = 1 si l'accident a déjà été compté
     unsigned long ignored = 0;
+    uint32_t max_id = chercherMaxId(path);
 
     memset(stats, 0, NB_YEARS * sizeof(YearStats));
-    memset(seen, 0, sizeof seen);
+    for (int i = 0; i < NB_YEARS; i++) {
+        vu[i] = xcalloc(max_id + 1, sizeof(char));   // toutes les cases à 0
+    }
 
+    /* 2e passage */
     csv_open(&reader, path);
     while (csv_next(&reader, &rec)) {
         if (rec.year < FIRST_YEAR || rec.year > LAST_YEAR) {
             ignored++;
             continue;
         }
-        YearStats *year = &stats[rec.year - FIRST_YEAR];
+        int annee = rec.year - FIRST_YEAR;
+        YearStats *year = &stats[annee];
         int sev = (rec.severity >= 1 && rec.severity <= 4) ? rec.severity : 0;
 
         year->nb_victims++;
         year->severity[sev]++;
-        if (!bitset_test_and_set(&seen[rec.year - FIRST_YEAR], rec.collision_id)) {
+        if (vu[annee][rec.collision_id] == 0) {   // accident pas encore compté
             year->nb_crashes++;
+            vu[annee][rec.collision_id] = 1;
         }
     }
     csv_close(&reader);
 
     for (int i = 0; i < NB_YEARS; i++) {
-        free(seen[i].bits);
+        free(vu[i]);
     }
     return ignored;
 }
