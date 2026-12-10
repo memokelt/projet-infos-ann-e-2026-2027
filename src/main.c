@@ -13,46 +13,38 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Association nom du mode -> fonction à lancer. */
-typedef struct {
-    const char *name;
-    void (*run)(const char *path);
-    const char *description;
-} Mode;
-
-static const Mode MODES[] = {
-    { "YEAR_DATA",  year_data_run,  "statistiques par année (tableau statique)" },
-    { "AGE_DATA",   age_data_run,   "pyramide des âges (liste chaînée)" },
-    { "CRASH_DATA", crash_data_run, "recherche d'un accident (AVL)" },
-};
-#define NB_MODES (sizeof MODES / sizeof MODES[0])
-
-static void print_usage(const char *program)
+/* Affiche comment utiliser le programme. */
+static void afficherAide(const char *programme)
 {
-    fprintf(stderr, "Utilisation : %s <MODE> <fichier.csv>\n\nModes disponibles :\n", program);
-    for (size_t i = 0; i < NB_MODES; i++) {
-        fprintf(stderr, "  %-11s %s\n", MODES[i].name, MODES[i].description);
-    }
-    fprintf(stderr, "\nExemple : %s YEAR_DATA data/small_sorted.csv\n", program);
+    fprintf(stderr, "Utilisation : %s <MODE> <fichier.csv>\n\n", programme);
+    fprintf(stderr, "Modes disponibles :\n");
+    fprintf(stderr, "  YEAR_DATA   statistiques par année (tableau statique)\n");
+    fprintf(stderr, "  AGE_DATA    pyramide des âges (liste chaînée)\n");
+    fprintf(stderr, "  CRASH_DATA  recherche d'un accident (AVL)\n\n");
+    fprintf(stderr, "Exemple : %s YEAR_DATA data/small_sorted.csv\n", programme);
 }
 
 int main(int argc, char *argv[])
 {
     ui_init();
 
+    /* Il faut exactement 2 arguments : le mode et le fichier */
     if (argc != 3) {
-        print_usage(argv[0]);
+        afficherAide(argv[0]);
         fatal_error("2 arguments attendus (mode et fichier), %d reçu(s)", argc - 1);
     }
 
-    for (size_t i = 0; i < NB_MODES; i++) {
-        if (strcmp(argv[1], MODES[i].name) == 0) {
-            MODES[i].run(argv[2]);
-            return EXIT_SUCCESS;
-        }
+    /* On lance le mode demandé (strcmp renvoie 0 si les chaînes sont égales) */
+    if (strcmp(argv[1], "YEAR_DATA") == 0) {
+        year_data_run(argv[2]);
+    } else if (strcmp(argv[1], "AGE_DATA") == 0) {
+        age_data_run(argv[2]);
+    } else if (strcmp(argv[1], "CRASH_DATA") == 0) {
+        crash_data_run(argv[2]);
+    } else {
+        afficherAide(argv[0]);
+        fatal_error("mode inconnu '%s'", argv[1]);
     }
 
-    print_usage(argv[0]);
-    fatal_error("mode inconnu '%s'", argv[1]);
-    return EXIT_FAILURE;   /* jamais atteint */
+    return 0;
 }
