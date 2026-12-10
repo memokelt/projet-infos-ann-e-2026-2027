@@ -11,11 +11,11 @@
 #define NB_GENDERS 3    /* 0 = non renseigné, 1 masculin, 2 féminin */
 
 /* Un chaînon = un âge. Les chaînons sont rangés par âge croissant. */
-typedef struct AgeNode {
-    struct AgeNode *next;
-    uint32_t        count[NB_TYPES][NB_GENDERS];  /* nb de victimes par type et genre */
+typedef struct Chainon {
     uint8_t         age;
-} AgeNode;
+    uint32_t        count[NB_TYPES][NB_GENDERS];  /* nb de victimes par type et genre */
+    struct Chainon *suivant;                      /* chaînon suivant (âge plus grand) */
+} Chainon;
 
 void age_data_run(const char *path);
 

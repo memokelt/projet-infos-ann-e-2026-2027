@@ -11,7 +11,7 @@
 
 /* Une victime (16 octets avec le pointeur). */
 typedef struct Victim {
-    struct Victim *next;
+    struct Victim *suivant;    /* victime suivante du même véhicule */
     uint8_t        age;        /* AGE_UNKNOWN si inconnu */
     int8_t         gender;
     int8_t         severity;
@@ -21,14 +21,14 @@ typedef struct Victim {
 
 /* Un véhicule impliqué dans l'accident. */
 typedef struct Vehicle {
-    struct Vehicle *next;
+    struct Vehicle *suivant;   /* véhicule suivant du même accident */
     Victim         *victims;   /* liste des victimes liées au véhicule */
     uint16_t        id;        /* vehicle_id */
     int8_t          purpose;   /* type de trajet */
 } Vehicle;
 
-Vehicle *vehicle_get_or_add(Vehicle **head, uint16_t id, int8_t purpose);
-void     victim_append(Vehicle *vehicle, const Victim *data);
-void     vehicle_list_free(Vehicle *head);
+Vehicle *ajouterVehicule(Vehicle *pliste, uint16_t id, int8_t purpose, Vehicle **trouve);
+Victim  *insertFin(Victim *pliste, Victim donnees);
+void     libererVehicules(Vehicle *pliste);
 
 #endif

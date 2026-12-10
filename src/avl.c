@@ -191,6 +191,6 @@ void libererArbre(Arbre *a)
     }
     libererArbre(a->fg);
     libererArbre(a->fd);
-    vehicle_list_free(a->vehicules);
+    libererVehicules(a->vehicules);
     free(a);
 }

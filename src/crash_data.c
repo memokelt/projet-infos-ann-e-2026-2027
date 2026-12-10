@@ -40,7 +40,8 @@ static Arbre *load(const char *path, unsigned long *nb_crashes, unsigned long *n
             last = crash;
         }
 
-        Vehicle *vehicle = vehicle_get_or_add(&crash->vehicules, rec.vehicle_id, rec.purpose);
+        Vehicle *vehicle;
+        crash->vehicules = ajouterVehicule(crash->vehicules, rec.vehicle_id, rec.purpose, &vehicle);
 
         Victim victim;
         int age = (int)rec.year - (int)rec.birth_year;
@@ -50,7 +51,7 @@ static Arbre *load(const char *path, unsigned long *nb_crashes, unsigned long *n
         victim.severity = rec.severity;
         victim.user_type = rec.user_type;
         victim.location = rec.location;
-        victim_append(vehicle, &victim);
+        vehicle->victims = insertFin(vehicle->victims, victim);
     }
     *nb_lines = reader.nb_records;
     csv_close(&reader);
@@ -77,9 +78,9 @@ static void show_crash(const Arbre *crash)
     int by_severity[5] = { 0 };
     char title[64];
 
-    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->next) {
+    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->suivant) {
         nb_vehicles++;
-        for (const Victim *p = v->victims; p != NULL; p = p->next) {
+        for (const Victim *p = v->victims; p != NULL; p = p->suivant) {
             nb_victims++;
             by_severity[(p->severity >= 1 && p->severity <= 4) ? p->severity : 0]++;
         }
@@ -94,7 +95,7 @@ static void show_crash(const Arbre *crash)
            COL(RED), by_severity[2], COL(RESET), COL(YELLOW), by_severity[3], COL(RESET),
            COL(CYAN), by_severity[4], COL(RESET), COL(GREEN), by_severity[1], COL(RESET));
 
-    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->next) {
+    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->suivant) {
         printf("\n  %s┌─ Véhicule %u%s  —  trajet : %s\n",
                COL(BOLD), v->id, COL(RESET), label_purpose(v->purpose));
         printf("  │  %s", COL(DIM));
@@ -106,7 +107,7 @@ static void show_crash(const Arbre *crash)
         printf("Gravité%s\n", COL(RESET));
 
         int number = 1;
-        for (const Victim *p = v->victims; p != NULL; p = p->next, number++) {
+        for (const Victim *p = v->victims; p != NULL; p = p->suivant, number++) {
             char text[16];
             printf("  │  ");
             snprintf(text, sizeof text, "%d", number);

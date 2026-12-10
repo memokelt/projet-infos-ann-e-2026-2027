@@ -25,41 +25,76 @@ typedef struct {
 
 /* ----------------------------- Liste chaînée ----------------------------- */
 
-/* Renvoie le chaînon de l'âge demandé, en le créant à la bonne place
- * s'il n'existe pas encore (la liste reste triée). */
-static AgeNode *list_get_or_insert(AgeNode **head, uint8_t age)
+/* Crée un chaînon pour l'âge donné (compteurs à 0, pas de suivant). */
+static Chainon *creationChainon(uint8_t age)
 {
-    AgeNode **link = head;                 /* pointeur sur le pointeur à modifier */
-
-    while (*link != NULL && (*link)->age < age) {
-        link = &(*link)->next;
-    }
-    if (*link != NULL && (*link)->age == age) {
-        return *link;                      /* déjà présent */
-    }
-    AgeNode *node = xcalloc(1, sizeof *node);   /* compteurs à 0 */
-    node->age = age;
-    node->next = *link;
-    *link = node;
-    return node;
+    Chainon *c = xcalloc(1, sizeof(Chainon));   // malloc + vérification NULL, compteurs à 0
+    c->age = age;
+    c->suivant = NULL;
+    return c;
 }
 
-static void list_free(AgeNode *head)
+/*
+ * Cherche le chaînon de l'âge demandé et le crée s'il n'existe pas,
+ * en gardant la liste triée par âge croissant.
+ * *trouve reçoit le chaînon de cet âge.
+ * Renvoie la tête de liste (elle change si on insère au début).
+ */
+static Chainon *ajouterAge(Chainon *pliste, uint8_t age, Chainon **trouve)
 {
-    while (head != NULL) {
-        AgeNode *next = head->next;
-        free(head);
-        head = next;
+    Chainon *nouveau;
+    Chainon *p1;
+
+    /* Cas 1 : liste vide ou âge plus petit que le premier -> insertion en tête */
+    if (pliste == NULL || age < pliste->age) {
+        nouveau = creationChainon(age);
+        nouveau->suivant = pliste;
+        *trouve = nouveau;
+        return nouveau;
+    }
+
+    /* Cas 2 : on avance tant que l'âge suivant est plus petit */
+    p1 = pliste;
+    while (p1->suivant != NULL && p1->suivant->age < age) {
+        p1 = p1->suivant;
+    }
+
+    /* Cas 3 : l'âge existe déjà */
+    if (p1->age == age) {
+        *trouve = p1;
+        return pliste;
+    }
+    if (p1->suivant != NULL && p1->suivant->age == age) {
+        *trouve = p1->suivant;
+        return pliste;
+    }
+
+    /* Cas 4 : insertion après p1 (d'abord relier le nouveau, puis p1) */
+    nouveau = creationChainon(age);
+    nouveau->suivant = p1->suivant;
+    p1->suivant = nouveau;
+    *trouve = nouveau;
+    return pliste;
+}
+
+/* Libère toute la liste, chaînon par chaînon. */
+static void libererListe(Chainon *pliste)
+{
+    Chainon *p1;
+    while (pliste != NULL) {
+        p1 = pliste;
+        pliste = pliste->suivant;
+        free(p1);
     }
 }
 
 /* Lit le fichier et construit la liste. *unknown reçoit le nombre de
  * victimes dont l'âge n'a pas pu être calculé. */
-static AgeNode *load(const char *path, unsigned long *unknown)
+static Chainon *load(const char *path, unsigned long *unknown)
 {
     CsvReader reader;
     Record rec;
-    AgeNode *head = NULL;
+    Chainon *head = NULL;
 
     *unknown = 0;
     csv_open(&reader, path);
@@ -72,8 +107,9 @@ static AgeNode *load(const char *path, unsigned long *unknown)
         int type = (rec.user_type >= 1 && rec.user_type <= 3) ? rec.user_type : 0;
         int gender = (rec.gender == 1 || rec.gender == 2) ? rec.gender : 0;
 
-        AgeNode *node = list_get_or_insert(&head, (uint8_t)age);
-        node->count[type][gender]++;
+        Chainon *chainon;
+        head = ajouterAge(head, (uint8_t)age, &chainon);
+        chainon->count[type][gender]++;
     }
     csv_close(&reader);
     return head;
@@ -107,13 +143,13 @@ static void print_filters(const Filters *f)
 
 #define HALF_WIDTH 28   /* largeur maximale d'une demi-barre */
 
-static void show_gender_pyramid(const AgeNode *head, const Filters *f)
+static void show_gender_pyramid(const Chainon *head, const Filters *f)
 {
     /* La liste est triée du plus jeune au plus âgé, mais une pyramide
      * s'affiche avec les plus âgés en haut : on range donc les chaînons
      * dans un tableau pour pouvoir les parcourir à l'envers.
      * Il y a au plus AGE_MAX + 1 âges différents. */
-    const AgeNode *nodes[AGE_MAX + 1];
+    const Chainon *nodes[AGE_MAX + 1];
     int nb = 0;
     int show_men = (f->gender == 0 || f->gender == 1);
     int show_women = (f->gender == 0 || f->gender == 2);
@@ -122,7 +158,7 @@ static void show_gender_pyramid(const AgeNode *head, const Filters *f)
     char buf[UI_NUM_BUF];
 
     /* 1er passage : remplir le tableau et calculer les totaux */
-    for (const AgeNode *n = head; n != NULL; n = n->next) {
+    for (const Chainon *n = head; n != NULL; n = n->suivant) {
         nodes[nb++] = n;
         total += sum(n->count, f->type, f->gender);
         men += sum(n->count, f->type, 1);
@@ -190,13 +226,13 @@ static void show_gender_pyramid(const AgeNode *head, const Filters *f)
 static const char *TYPE_COLORS[NB_TYPES] = { DIM, BLUE, GREEN, YELLOW };
 static const char *TYPE_GLYPHS[NB_TYPES] = { " ", "█", "▓", "░" };
 
-static void show_type_distribution(const AgeNode *head, const Filters *f)
+static void show_type_distribution(const Chainon *head, const Filters *f)
 {
     unsigned long total = 0, max_age_total = 0, per_type[NB_TYPES] = { 0 };
     char buf[UI_NUM_BUF];
 
     /* 1er passage : totaux (pour les pourcentages et l'échelle des barres) */
-    for (const AgeNode *n = head; n != NULL; n = n->next) {
+    for (const Chainon *n = head; n != NULL; n = n->suivant) {
         unsigned long s = sum(n->count, f->type, f->gender);
         total += s;
         max_age_total = (s > max_age_total) ? s : max_age_total;
@@ -223,7 +259,7 @@ static void show_type_distribution(const AgeNode *head, const Filters *f)
     ui_separator(52 + BAR_WIDTH);
 
     /* 2e passage : une ligne par âge, du plus jeune au plus âgé */
-    for (const AgeNode *n = head; n != NULL; n = n->next) {
+    for (const Chainon *n = head; n != NULL; n = n->suivant) {
         unsigned long age_total = sum(n->count, f->type, f->gender);
 
         printf("  %5d ", n->age);
@@ -284,14 +320,14 @@ static int ask_filters(Filters *f)
 void age_data_run(const char *path)
 {
     unsigned long unknown;
-    AgeNode *head = load(path, &unknown);
+    Chainon *head = load(path, &unknown);
     Filters filters = { 0, 0 };
     char buf[UI_NUM_BUF];
 
     /* Infos générales */
     unsigned long known = 0;
     int nb_ages = 0;
-    for (const AgeNode *n = head; n != NULL; n = n->next) {
+    for (const Chainon *n = head; n != NULL; n = n->suivant) {
         for (int t = 0; t < NB_TYPES; t++) {
             for (int g = 0; g < NB_GENDERS; g++) {
                 known += n->count[t][g];
@@ -304,9 +340,9 @@ void age_data_run(const char *path)
     printf("  %s victimes d'âge connu, réparties sur %d âges différents", ui_num(known, buf), nb_ages);
     if (head != NULL) {
         printf(" (de %d à ", head->age);
-        const AgeNode *last = head;
-        while (last->next != NULL) {
-            last = last->next;
+        const Chainon *last = head;
+        while (last->suivant != NULL) {
+            last = last->suivant;
         }
         printf("%d ans)", last->age);
     }
@@ -343,6 +379,6 @@ void age_data_run(const char *path)
         }
     }
 
-    list_free(head);
+    libererListe(head);
     printf("  Au revoir !\n");
 }
