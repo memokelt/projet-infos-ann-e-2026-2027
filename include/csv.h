@@ -2,7 +2,7 @@
  * csv.h — Lecture et vérification du fichier de données.
  *
  * Chaque ligne du fichier décrit UNE victime :
- *   year;collision_id;vehicle_id;location;user_type;severity;gender;birth_year;purpose
+ *   year;id_accident;id_vehicule;location;type_usager;severity;gender;annee_naissance;purpose
  * Le lecteur lit le fichier ligne par ligne (jamais en entier en mémoire)
  * et arrête le programme avec un message explicite à la moindre ligne invalide.
  */
@@ -12,33 +12,33 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define CSV_NB_FIELDS 9
-#define CSV_LINE_MAX  256   /* une ligne valide fait ~35 caractères */
+#define NB_COLONNES 9
+#define TAILLE_LIGNE_MAX  256   /* une ligne valide fait ~35 caractères */
 
 /* Une ligne du fichier, avec les types les plus petits possibles. */
 typedef struct {
-    uint32_t collision_id;
-    uint16_t year;
-    uint16_t vehicle_id;
-    uint16_t birth_year;    /* 0 = non renseignée */
-    int8_t   location;
-    int8_t   user_type;
-    int8_t   severity;
-    int8_t   gender;
-    int8_t   purpose;
-} Record;
+    uint32_t id_accident;
+    uint16_t annee;
+    uint16_t id_vehicule;
+    uint16_t annee_naissance;    /* 0 = non renseignée */
+    int8_t   place;
+    int8_t   type_usager;
+    int8_t   gravite;
+    int8_t   genre;
+    int8_t   trajet;
+} Enregistrement;
 
 typedef struct {
-    FILE         *file;
-    const char   *path;
-    unsigned long line_no;     /* numéro de la dernière ligne lue (pour les erreurs) */
-    unsigned long nb_records;  /* nombre de lignes de données lues */
-    int           pending;     /* 1 si buffer contient déjà une ligne de données */
-    char          buffer[CSV_LINE_MAX];
-} CsvReader;
+    FILE         *fichier;
+    const char   *chemin;
+    unsigned long num_ligne;     /* numéro de la dernière ligne lue (pour les erreurs) */
+    unsigned long nb_lignes_lues;  /* nombre de lignes de données lues */
+    int           en_attente;     /* 1 si buffer contient déjà une ligne de données */
+    char          tampon[TAILLE_LIGNE_MAX];
+} LecteurCsv;
 
-void csv_open(CsvReader *reader, const char *path);
-int  csv_next(CsvReader *reader, Record *record);
-void csv_close(CsvReader *reader);
+void ouvrirCsv(LecteurCsv *lecteur, const char *chemin);
+int  lireEnregistrement(LecteurCsv *lecteur, Enregistrement *enreg);
+void fermerCsv(LecteurCsv *lecteur);
 
 #endif

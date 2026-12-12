@@ -1,8 +1,8 @@
 /*
  * year_data.c — Mode YEAR_DATA.
  *
- * Les statistiques sont stockées dans un tableau statique de NB_YEARS cases
- * (une case par année, indice = année - FIRST_YEAR).
+ * Les statistiques sont stockées dans un tableau statique de NB_ANNEES cases
+ * (une case par année, indice = année - PREMIERE_ANNEE).
  *
  * Un accident occupe plusieurs lignes (une par personne impliquée). Pour ne
  * compter chaque accident qu'une fois, on utilise pour chaque année un tableau
@@ -20,154 +20,154 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* 1er passage : renvoie le plus grand collision_id du fichier. */
-static uint32_t chercherMaxId(const char *path)
+/* 1er passage : renvoie le plus grand id_accident du fichier. */
+static uint32_t chercherMaxId(const char *chemin)
 {
-    CsvReader reader;
-    Record rec;
+    LecteurCsv lecteur;
+    Enregistrement enr;
     uint32_t max_id = 0;
 
-    csv_open(&reader, path);
-    while (csv_next(&reader, &rec)) {
-        if (rec.collision_id > max_id) {
-            max_id = rec.collision_id;
+    ouvrirCsv(&lecteur, chemin);
+    while (lireEnregistrement(&lecteur, &enr)) {
+        if (enr.id_accident > max_id) {
+            max_id = enr.id_accident;
         }
     }
-    csv_close(&reader);
+    fermerCsv(&lecteur);
     return max_id;
 }
 
 /* Remplit stats[] à partir du fichier. Renvoie le nombre de lignes ignorées
- * (années hors de [FIRST_YEAR ; LAST_YEAR]). */
-static unsigned long load(const char *path, YearStats stats[NB_YEARS])
+ * (années hors de [PREMIERE_ANNEE ; DERNIERE_ANNEE]). */
+static unsigned long charger(const char *chemin, StatsAnnee stats[NB_ANNEES])
 {
-    CsvReader reader;
-    Record rec;
-    char *vu[NB_YEARS];          // vu[année][id] = 1 si l'accident a déjà été compté
-    unsigned long ignored = 0;
-    uint32_t max_id = chercherMaxId(path);
+    LecteurCsv lecteur;
+    Enregistrement enr;
+    char *vu[NB_ANNEES];          // vu[année][id] = 1 si l'accident a déjà été compté
+    unsigned long ignorees = 0;
+    uint32_t max_id = chercherMaxId(chemin);
 
-    memset(stats, 0, NB_YEARS * sizeof(YearStats));
-    for (int i = 0; i < NB_YEARS; i++) {
-        vu[i] = xcalloc(max_id + 1, sizeof(char));   // toutes les cases à 0
+    memset(stats, 0, NB_ANNEES * sizeof(StatsAnnee));
+    for (int i = 0; i < NB_ANNEES; i++) {
+        vu[i] = allouer(max_id + 1, sizeof(char));   // toutes les cases à 0
     }
 
     /* 2e passage */
-    csv_open(&reader, path);
-    while (csv_next(&reader, &rec)) {
-        if (rec.year < FIRST_YEAR || rec.year > LAST_YEAR) {
-            ignored++;
+    ouvrirCsv(&lecteur, chemin);
+    while (lireEnregistrement(&lecteur, &enr)) {
+        if (enr.annee < PREMIERE_ANNEE || enr.annee > DERNIERE_ANNEE) {
+            ignorees++;
             continue;
         }
-        int annee = rec.year - FIRST_YEAR;
-        YearStats *year = &stats[annee];
-        int sev = (rec.severity >= 1 && rec.severity <= 4) ? rec.severity : 0;
+        int indice = enr.annee - PREMIERE_ANNEE;
+        StatsAnnee *annee = &stats[indice];
+        int grav = (enr.gravite >= 1 && enr.gravite <= 4) ? enr.gravite : 0;
 
-        year->nb_victims++;
-        year->severity[sev]++;
-        if (vu[annee][rec.collision_id] == 0) {   // accident pas encore compté
-            year->nb_crashes++;
-            vu[annee][rec.collision_id] = 1;
+        annee->nb_victimes++;
+        annee->gravite[grav]++;
+        if (vu[indice][enr.id_accident] == 0) {   // accident pas encore compté
+            annee->nb_accidents++;
+            vu[indice][enr.id_accident] = 1;
         }
     }
-    csv_close(&reader);
+    fermerCsv(&lecteur);
 
-    for (int i = 0; i < NB_YEARS; i++) {
+    for (int i = 0; i < NB_ANNEES; i++) {
         free(vu[i]);
     }
-    return ignored;
+    return ignorees;
 }
 
 /* Ordre d'affichage des gravités (de la plus grave à la moins grave). */
-static const int SEVERITY_ORDER[NB_SEVERITIES] = { 2, 3, 4, 1, 0 };
+static const int ORDRE_GRAVITES[NB_GRAVITES] = { 2, 3, 4, 1, 0 };
 
-static const char *severity_color(int code)
+static const char *couleurGravite(int code)
 {
     switch (code) {
-    case 2: return RED;
-    case 3: return YELLOW;
+    case 2: return ROUGE;
+    case 3: return JAUNE;
     case 4: return CYAN;
-    case 1: return GREEN;
-    default: return DIM;
+    case 1: return VERT;
+    default: return PALE;
     }
 }
 
 /* Détail d'une année. */
-static void show_year(const YearStats stats[NB_YEARS], int year)
+static void afficherAnnee(const StatsAnnee stats[NB_ANNEES], int annee)
 {
-    const YearStats *s = &stats[year - FIRST_YEAR];
-    char buf[UI_NUM_BUF];
-    char title[64];
+    const StatsAnnee *s = &stats[annee - PREMIERE_ANNEE];
+    char chaine[TAILLE_NOMBRE];
+    char titre[64];
 
-    snprintf(title, sizeof title, "Statistiques de l'année %d", year);
-    ui_title(title);
+    snprintf(titre, sizeof titre, "Statistiques de l'année %d", annee);
+    afficherTitre(titre);
 
-    if (s->nb_victims == 0) {
-        printf("  Aucune donnée pour l'année %d dans ce fichier.\n", year);
+    if (s->nb_victimes == 0) {
+        printf("  Aucune donnée pour l'année %d dans ce fichier.\n", annee);
         return;
     }
 
-    printf("  Nombre d'accidents      : %s%s%s\n", COL(BOLD), ui_num(s->nb_crashes, buf), COL(RESET));
-    printf("  Personnes impliquées    : %s", ui_num(s->nb_victims, buf));
-    printf("  (%.2f par accident)\n\n", (double)s->nb_victims / s->nb_crashes);
+    printf("  Nombre d'accidents      : %s%s%s\n", COULEUR(GRAS), formaterNombre(s->nb_accidents, chaine), COULEUR(NORMAL));
+    printf("  Personnes impliquées    : %s", formaterNombre(s->nb_victimes, chaine));
+    printf("  (%.2f par accident)\n\n", (double)s->nb_victimes / s->nb_accidents);
 
-    printf("  %sGravité              Nombre       %%%s\n", COL(BOLD), COL(RESET));
-    ui_separator(62);
-    for (int i = 0; i < NB_SEVERITIES; i++) {
-        int code = SEVERITY_ORDER[i];
-        if (code == 0 && s->severity[0] == 0) {
+    printf("  %sGravité              Nombre       %%%s\n", COULEUR(GRAS), COULEUR(NORMAL));
+    afficherSeparateur(62);
+    for (int i = 0; i < NB_GRAVITES; i++) {
+        int code = ORDRE_GRAVITES[i];
+        if (code == 0 && s->gravite[0] == 0) {
             continue;                    /* pas de « non renseigné » à afficher */
         }
-        double pct = ui_percent(s->severity[code], s->nb_victims);
+        double pourcent = pourcentage(s->gravite[code], s->nb_victimes);
         printf("  ");
-        ui_pad(label_severity(code), 17);
-        ui_pad_left(ui_num(s->severity[code], buf), 10);
-        printf("  %6.2f %%  %s", pct, COL(severity_color(code)));
-        ui_repeat("█", (int)(pct / 2.5 + 0.5));      /* 40 caractères = 100 % */
-        printf("%s\n", COL(RESET));
+        alignerGauche(libelleGravite(code), 17);
+        alignerDroite(formaterNombre(s->gravite[code], chaine), 10);
+        printf("  %6.2f %%  %s", pourcent, COULEUR(couleurGravite(code)));
+        repeter("█", (int)(pourcent / 2.5 + 0.5));      /* 40 caractères = 100 % */
+        printf("%s\n", COULEUR(NORMAL));
     }
-    unsigned long injured = (unsigned long)s->severity[3] + s->severity[4];
-    printf("\n  Total des blessés : %s", ui_num(injured, buf));
+    unsigned long blesses = (unsigned long)s->gravite[3] + s->gravite[4];
+    printf("\n  Total des blessés : %s", formaterNombre(blesses, chaine));
     printf("   |   Taux de mortalité : %.2f %% des personnes impliquées\n",
-           ui_percent(s->severity[2], s->nb_victims));
+           pourcentage(s->gravite[2], s->nb_victimes));
 }
 
 /* Point d'entrée du mode YEAR_DATA. */
-void year_data_run(const char *path)
+void modeAnnees(const char *chemin)
 {
-    YearStats stats[NB_YEARS];          /* tableau statique : 1 case = 1 année */
-    char buf[UI_NUM_BUF];
+    StatsAnnee stats[NB_ANNEES];          /* tableau statique : 1 case = 1 année */
+    char chaine[TAILLE_NOMBRE];
 
-    unsigned long ignored = load(path, stats);
+    unsigned long ignorees = charger(chemin, stats);
 
     unsigned long total = 0;
-    for (int i = 0; i < NB_YEARS; i++) {
-        total += stats[i].nb_victims;
+    for (int i = 0; i < NB_ANNEES; i++) {
+        total += stats[i].nb_victimes;
     }
     if (total == 0) {
-        fatal_error("aucune ligne du fichier '%s' ne concerne les années %d à %d",
-                    path, FIRST_YEAR, LAST_YEAR);
+        erreurFatale("aucune ligne du fichier '%s' ne concerne les années %d à %d",
+                    chemin, PREMIERE_ANNEE, DERNIERE_ANNEE);
     }
 
-    ui_title("CRASH TECH — Statistiques par année");
-    printf("  %s lignes chargées depuis '%s'.\n", ui_num(total, buf), path);
-    if (ignored > 0) {
+    afficherTitre("CRASH TECH — Statistiques par année");
+    printf("  %s lignes chargées depuis '%s'.\n", formaterNombre(total, chaine), chemin);
+    if (ignorees > 0) {
         printf("  %sAttention : %s ligne(s) ignorée(s) (année hors de %d-%d).%s\n",
-               COL(YELLOW), ui_num(ignored, buf), FIRST_YEAR, LAST_YEAR, COL(RESET));
+               COULEUR(JAUNE), formaterNombre(ignorees, chaine), PREMIERE_ANNEE, DERNIERE_ANNEE, COULEUR(NORMAL));
     }
 
-    long choice;
+    long choix;
     for (;;) {
-        printf("\n  %s1%s. Consulter une année\n", COL(CYAN), COL(RESET));
-        printf("  %s0%s. Quitter\n", COL(CYAN), COL(RESET));
-        if (!ui_read_long("  Votre choix : ", 0, 1, &choice) || choice == 0) {
+        printf("\n  %s1%s. Consulter une année\n", COULEUR(CYAN), COULEUR(NORMAL));
+        printf("  %s0%s. Quitter\n", COULEUR(CYAN), COULEUR(NORMAL));
+        if (!lireEntier("  Votre choix : ", 0, 1, &choix) || choix == 0) {
             break;
         }
-        long year;
-        if (!ui_read_long("  Année (2005-2024) : ", FIRST_YEAR, LAST_YEAR, &year)) {
+        long annee;
+        if (!lireEntier("  Année (2005-2024) : ", PREMIERE_ANNEE, DERNIERE_ANNEE, &annee)) {
             break;
         }
-        show_year(stats, (int)year);
+        afficherAnnee(stats, (int)annee);
     }
     printf("  Au revoir !\n");
 }

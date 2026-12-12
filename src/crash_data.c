@@ -16,157 +16,157 @@
 
 #include <stdio.h>
 
-static Arbre *load(const char *path, unsigned long *nb_crashes, unsigned long *nb_lines)
+static Arbre *charger(const char *chemin, unsigned long *nb_accidents, unsigned long *nb_lignes)
 {
-    CsvReader reader;
-    Record rec;
-    Arbre *root = NULL;
-    Arbre *last = NULL;
+    LecteurCsv lecteur;
+    Enregistrement enr;
+    Arbre *racine = NULL;
+    Arbre *dernier = NULL;
 
-    *nb_crashes = 0;
-    csv_open(&reader, path);
-    while (csv_next(&reader, &rec)) {
-        uint64_t key = avl_make_key(rec.year, rec.collision_id);
-        Arbre *crash;
+    *nb_accidents = 0;
+    ouvrirCsv(&lecteur, chemin);
+    while (lireEnregistrement(&lecteur, &enr)) {
+        uint64_t cle = creerCle(enr.annee, enr.id_accident);
+        Arbre *accident;
 
-        if (last != NULL && last->cle == key) {
-            crash = last;
+        if (dernier != NULL && dernier->cle == cle) {
+            accident = dernier;
         } else {
                         int h = 0;
-            root = insertionAVL(root, key, &h, &crash);
-            if (crash->vehicules == NULL) {
-                (*nb_crashes)++;                 /* nœud qui vient d'être créé */
+            racine = insertionAVL(racine, cle, &h, &accident);
+            if (accident->vehicules == NULL) {
+                (*nb_accidents)++;                 /* nœud qui vient d'être créé */
             }
-            last = crash;
+            dernier = accident;
         }
 
-        Vehicle *vehicle;
-        crash->vehicules = ajouterVehicule(crash->vehicules, rec.vehicle_id, rec.purpose, &vehicle);
+        Vehicule *vehicule;
+        accident->vehicules = ajouterVehicule(accident->vehicules, enr.id_vehicule, enr.trajet, &vehicule);
 
-        Victim victim;
-        int age = (int)rec.year - (int)rec.birth_year;
-        victim.age = (rec.birth_year == 0 || age < 0 || age >= AGE_UNKNOWN)
-                     ? AGE_UNKNOWN : (uint8_t)age;
-        victim.gender = rec.gender;
-        victim.severity = rec.severity;
-        victim.user_type = rec.user_type;
-        victim.location = rec.location;
-        vehicle->victims = insertFin(vehicle->victims, victim);
+        Victime victime;
+        int age = (int)enr.annee - (int)enr.annee_naissance;
+        victime.age = (enr.annee_naissance == 0 || age < 0 || age >= AGE_INCONNU)
+                     ? AGE_INCONNU : (uint8_t)age;
+        victime.genre = enr.genre;
+        victime.gravite = enr.gravite;
+        victime.type_usager = enr.type_usager;
+        victime.place = enr.place;
+        vehicule->victimes = insertFin(vehicule->victimes, victime);
     }
-    *nb_lines = reader.nb_records;
-    csv_close(&reader);
-    return root;
+    *nb_lignes = lecteur.nb_lignes_lues;
+    fermerCsv(&lecteur);
+    return racine;
 }
 
-static const char *severity_color(int code)
+static const char *couleurGravite(int code)
 {
     switch (code) {
-    case 2: return RED;
-    case 3: return YELLOW;
+    case 2: return ROUGE;
+    case 3: return JAUNE;
     case 4: return CYAN;
-    case 1: return GREEN;
-    default: return DIM;
+    case 1: return VERT;
+    default: return PALE;
     }
 }
 
 /* Affiche le récapitulatif complet d'un accident. */
-static void show_crash(const Arbre *crash)
+static void afficherAccident(const Arbre *accident)
 {
-    int year = (int)(crash->cle / KEY_FACTOR);
-    unsigned long id = (unsigned long)(crash->cle % KEY_FACTOR);
-    int nb_vehicles = 0, nb_victims = 0;
-    int by_severity[5] = { 0 };
-    char title[64];
+    int annee = (int)(accident->cle / FACTEUR_CLE);
+    unsigned long id = (unsigned long)(accident->cle % FACTEUR_CLE);
+    int nb_vehicules = 0, nb_victimes = 0;
+    int par_gravite[5] = { 0 };
+    char titre[64];
 
-    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->suivant) {
-        nb_vehicles++;
-        for (const Victim *p = v->victims; p != NULL; p = p->suivant) {
-            nb_victims++;
-            by_severity[(p->severity >= 1 && p->severity <= 4) ? p->severity : 0]++;
+    for (const Vehicule *v = accident->vehicules; v != NULL; v = v->suivant) {
+        nb_vehicules++;
+        for (const Victime *p = v->victimes; p != NULL; p = p->suivant) {
+            nb_victimes++;
+            par_gravite[(p->gravite >= 1 && p->gravite <= 4) ? p->gravite : 0]++;
         }
     }
 
-    snprintf(title, sizeof title, "Accident n°%08lu de %d", id, year);
-    ui_title(title);
+    snprintf(titre, sizeof titre, "Accident n°%08lu de %d", id, annee);
+    afficherTitre(titre);
     printf("  Clé : %d%08lu   |   %d véhicule(s)   |   %d personne(s) impliquée(s)\n",
-           year, id, nb_vehicles, nb_victims);
+           annee, id, nb_vehicules, nb_victimes);
     printf("  Bilan : %s%d tué(s)%s, %s%d blessé(s) grave(s)%s, %s%d blessé(s) léger(s)%s, "
            "%s%d indemne(s)%s\n",
-           COL(RED), by_severity[2], COL(RESET), COL(YELLOW), by_severity[3], COL(RESET),
-           COL(CYAN), by_severity[4], COL(RESET), COL(GREEN), by_severity[1], COL(RESET));
+           COULEUR(ROUGE), par_gravite[2], COULEUR(NORMAL), COULEUR(JAUNE), par_gravite[3], COULEUR(NORMAL),
+           COULEUR(CYAN), par_gravite[4], COULEUR(NORMAL), COULEUR(VERT), par_gravite[1], COULEUR(NORMAL));
 
-    for (const Vehicle *v = crash->vehicules; v != NULL; v = v->suivant) {
+    for (const Vehicule *v = accident->vehicules; v != NULL; v = v->suivant) {
         printf("\n  %s┌─ Véhicule %u%s  —  trajet : %s\n",
-               COL(BOLD), v->id, COL(RESET), label_purpose(v->purpose));
-        printf("  │  %s", COL(DIM));
-        ui_pad("N°", 4);
-        ui_pad("Type", 15);
-        ui_pad("Place", 17);
-        ui_pad("Âge", 9);
-        ui_pad("Genre", 15);
-        printf("Gravité%s\n", COL(RESET));
+               COULEUR(GRAS), v->id, COULEUR(NORMAL), libelleTrajet(v->trajet));
+        printf("  │  %s", COULEUR(PALE));
+        alignerGauche("N°", 4);
+        alignerGauche("Type", 15);
+        alignerGauche("Place", 17);
+        alignerGauche("Âge", 9);
+        alignerGauche("Genre", 15);
+        printf("Gravité%s\n", COULEUR(NORMAL));
 
-        int number = 1;
-        for (const Victim *p = v->victims; p != NULL; p = p->suivant, number++) {
-            char text[16];
+        int numero = 1;
+        for (const Victime *p = v->victimes; p != NULL; p = p->suivant, numero++) {
+            char texte[16];
             printf("  │  ");
-            snprintf(text, sizeof text, "%d", number);
-            ui_pad(text, 4);
-            ui_pad(label_user_type(p->user_type), 15);
-            ui_pad(label_location(p->location), 17);
-            if (p->age == AGE_UNKNOWN) {
-                snprintf(text, sizeof text, "?");
+            snprintf(texte, sizeof texte, "%d", numero);
+            alignerGauche(texte, 4);
+            alignerGauche(libelleTypeUsager(p->type_usager), 15);
+            alignerGauche(libellePlace(p->place), 17);
+            if (p->age == AGE_INCONNU) {
+                snprintf(texte, sizeof texte, "?");
             } else {
-                snprintf(text, sizeof text, "%u an%s", p->age, p->age > 1 ? "s" : "");
+                snprintf(texte, sizeof texte, "%u an%s", p->age, p->age > 1 ? "s" : "");
             }
-            ui_pad(text, 9);
-            ui_pad(label_gender(p->gender), 15);
-            printf("%s%s%s\n", COL(severity_color(p->severity)),
-                   label_severity(p->severity), COL(RESET));
+            alignerGauche(texte, 9);
+            alignerGauche(libelleGenre(p->genre), 15);
+            printf("%s%s%s\n", COULEUR(couleurGravite(p->gravite)),
+                   libelleGravite(p->gravite), COULEUR(NORMAL));
         }
         printf("  └─\n");
     }
 }
 
 /* Recherche puis affichage, avec message si l'accident n'existe pas. */
-static void search_and_show(const Arbre *root, long year, long id)
+static void rechercherEtAfficher(const Arbre *racine, long annee, long id)
 {
-        const Arbre *crash = recherche((Arbre *)root, avl_make_key((uint16_t)year, (uint32_t)id));
-    if (crash == NULL) {
+        const Arbre *accident = recherche((Arbre *)racine, creerCle((uint16_t)annee, (uint32_t)id));
+    if (accident == NULL) {
         printf("\n  %sAucun accident ne correspond à l'année %ld et à l'identifiant %08ld.%s\n",
-               COL(YELLOW), year, id, COL(RESET));
+               COULEUR(JAUNE), annee, id, COULEUR(NORMAL));
     } else {
-        show_crash(crash);
+        afficherAccident(accident);
     }
 }
 
-void crash_data_run(const char *path)
+void modeAccidents(const char *chemin)
 {
-    unsigned long nb_crashes, nb_lines;
-    char buf[UI_NUM_BUF];
-    Arbre *root = load(path, &nb_crashes, &nb_lines);
+    unsigned long nb_accidents, nb_lignes;
+    char chaine[TAILLE_NOMBRE];
+    Arbre *racine = charger(chemin, &nb_accidents, &nb_lignes);
 
-    ui_title("CRASH TECH — Recherche d'un accident");
-    printf("  %s accidents chargés", ui_num(nb_crashes, buf));
-    printf(" (%s personnes impliquées).\n", ui_num(nb_lines, buf));
-    printf("  %sHauteur de l'AVL : %d%s\n", COL(DIM), hauteur(root), COL(RESET));
+    afficherTitre("CRASH TECH — Recherche d'un accident");
+    printf("  %s accidents chargés", formaterNombre(nb_accidents, chaine));
+    printf(" (%s personnes impliquées).\n", formaterNombre(nb_lignes, chaine));
+    printf("  %sHauteur de l'AVL : %d%s\n", COULEUR(PALE), hauteur(racine), COULEUR(NORMAL));
 
-    long choice;
+    long choix;
     for (;;) {
-        printf("\n  %s1%s. Rechercher un accident (année puis identifiant)\n", COL(CYAN), COL(RESET));
-        printf("  %s0%s. Quitter\n", COL(CYAN), COL(RESET));
-        if (!ui_read_long("  Votre choix : ", 0, 1, &choice) || choice == 0) {
+        printf("\n  %s1%s. Rechercher un accident (année puis identifiant)\n", COULEUR(CYAN), COULEUR(NORMAL));
+        printf("  %s0%s. Quitter\n", COULEUR(CYAN), COULEUR(NORMAL));
+        if (!lireEntier("  Votre choix : ", 0, 1, &choix) || choix == 0) {
             break;
         }
-        long year, id;
-        if (!ui_read_long("  Année de l'accident : ", 1900, 2100, &year)
-            || !ui_read_long("  Identifiant (collision_id, ex : 1 ou 00000001) : ",
-                             0, (long)KEY_FACTOR - 1, &id)) {
+        long annee, id;
+        if (!lireEntier("  Année de l'accident : ", 1900, 2100, &annee)
+            || !lireEntier("  Identifiant (collision_id, ex : 1 ou 00000001) : ",
+                             0, (long)FACTEUR_CLE - 1, &id)) {
             break;
         }
-        search_and_show(root, year, id);
+        rechercherEtAfficher(racine, annee, id);
     }
 
-    libererArbre(root);
+    libererArbre(racine);
     printf("  Au revoir !\n");
 }

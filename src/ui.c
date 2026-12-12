@@ -11,38 +11,38 @@
 #include <string.h>
 #include <unistd.h>
 
-int ui_color = 0;
+int couleurs_actives = 0;
 
 /* Active les couleurs seulement si stdout est un terminal
  * et si la variable d'environnement NO_COLOR n'est pas définie. */
-void ui_init(void)
+void initAffichage(void)
 {
-    ui_color = isatty(STDOUT_FILENO) && getenv("NO_COLOR") == NULL;
+    couleurs_actives = isatty(STDOUT_FILENO) && getenv("NO_COLOR") == NULL;
 }
 
 /* Affiche un message d'erreur explicite sur stderr puis arrête le programme.
  * (Le sujet n'impose pas de libérer la mémoire en cas d'erreur.) */
-void fatal_error(const char *format, ...)
+void erreurFatale(const char *format, ...)
 {
-    va_list args;
+    va_list arguments;
     fflush(stdout);
-    fprintf(stderr, "%sErreur : %s", COL(RED), COL(RESET));
-    va_start(args, format);
-    vfprintf(stderr, format, args);
-    va_end(args);
+    fprintf(stderr, "%sErreur : %s", COULEUR(ROUGE), COULEUR(NORMAL));
+    va_start(arguments, format);
+    vfprintf(stderr, format, arguments);
+    va_end(arguments);
     fprintf(stderr, "\n");
     exit(EXIT_FAILURE);
 }
 
 /* calloc qui ne renvoie jamais NULL : arrêt propre si la mémoire manque. */
-void *xcalloc(size_t count, size_t size)
+void *allouer(size_t compteur, size_t taille)
 {
-    void *ptr = calloc(count, size);
-    if (ptr == NULL) {
-        fatal_error("mémoire insuffisante (allocation de %zu octets impossible)",
-                    count * size);
+    void *zone = calloc(compteur, taille);
+    if (zone == NULL) {
+        erreurFatale("mémoire insuffisante (allocation de %zu octets impossible)",
+                    compteur * taille);
     }
-    return ptr;
+    return zone;
 }
 
 /*
@@ -50,42 +50,42 @@ void *xcalloc(size_t count, size_t size)
  * Redemande tant que la saisie est invalide.
  * Renvoie 1 si une valeur a été lue, 0 si l'entrée standard est fermée (EOF).
  */
-int ui_read_long(const char *prompt, long min, long max, long *out)
+int lireEntier(const char *question, long min, long max, long *resultat)
 {
-    char buffer[64];
+    char tampon[64];
 
     for (;;) {
-        printf("%s%s%s", COL(BOLD), prompt, COL(RESET));
+        printf("%s%s%s", COULEUR(GRAS), question, COULEUR(NORMAL));
         fflush(stdout);
 
-        if (fgets(buffer, sizeof buffer, stdin) == NULL) {
+        if (fgets(tampon, sizeof tampon, stdin) == NULL) {
             printf("\n");
             return 0;                                   /* EOF : on quitte */
         }
         /* Ligne trop longue : on vide le reste pour ne pas la relire ensuite */
-        if (strchr(buffer, '\n') == NULL && !feof(stdin)) {
+        if (strchr(tampon, '\n') == NULL && !feof(stdin)) {
             int c;
             while ((c = getchar()) != '\n' && c != EOF) {
             }
-            printf("%s  Saisie trop longue.%s\n", COL(RED), COL(RESET));
+            printf("%s  Saisie trop longue.%s\n", COULEUR(ROUGE), COULEUR(NORMAL));
             continue;
         }
 
-        char *end;
+        char *fin;
         errno = 0;
-        long value = strtol(buffer, &end, 10);
-        int no_digit = (end == buffer);
-        while (isspace((unsigned char)*end)) {
-            end++;
+        long valeur = strtol(tampon, &fin, 10);
+        int aucun_chiffre = (fin == tampon);
+        while (isspace((unsigned char)*fin)) {
+            fin++;
         }
 
-        if (no_digit || *end != '\0' || errno == ERANGE) {
-            printf("%s  Saisie invalide : entrez un nombre entier.%s\n", COL(RED), COL(RESET));
-        } else if (value < min || value > max) {
+        if (aucun_chiffre || *fin != '\0' || errno == ERANGE) {
+            printf("%s  Saisie invalide : entrez un nombre entier.%s\n", COULEUR(ROUGE), COULEUR(NORMAL));
+        } else if (valeur < min || valeur > max) {
             printf("%s  Valeur hors limites (entre %ld et %ld).%s\n",
-                   COL(RED), min, max, COL(RESET));
+                   COULEUR(ROUGE), min, max, COULEUR(NORMAL));
         } else {
-            *out = value;
+            *resultat = valeur;
             return 1;
         }
     }
@@ -93,89 +93,89 @@ int ui_read_long(const char *prompt, long min, long max, long *out)
 
 /* Nombre de caractères affichés d'une chaîne UTF-8
  * (on ne compte pas les octets de continuation 10xxxxxx). */
-static int utf8_width(const char *text)
+static int largeurTexte(const char *texte)
 {
-    int width = 0;
-    for (; *text != '\0'; text++) {
-        if (((unsigned char)*text & 0xC0) != 0x80) {
-            width++;
+    int largeur = 0;
+    for (; *texte != '\0'; texte++) {
+        if (((unsigned char)*texte & 0xC0) != 0x80) {
+            largeur++;
         }
     }
-    return width;
+    return largeur;
 }
 
 /* Affiche text aligné à gauche sur width colonnes (gère les accents). */
-void ui_pad(const char *text, int width)
+void alignerGauche(const char *texte, int largeur)
 {
-    printf("%s", text);
-    for (int i = utf8_width(text); i < width; i++) {
+    printf("%s", texte);
+    for (int i = largeurTexte(texte); i < largeur; i++) {
         putchar(' ');
     }
 }
 
 /* Affiche text aligné à droite sur width colonnes. */
-void ui_pad_left(const char *text, int width)
+void alignerDroite(const char *texte, int largeur)
 {
-    for (int i = utf8_width(text); i < width; i++) {
+    for (int i = largeurTexte(texte); i < largeur; i++) {
         putchar(' ');
     }
-    printf("%s", text);
+    printf("%s", texte);
 }
 
 /* Affiche count fois le motif glyph (qui peut être un caractère UTF-8). */
-void ui_repeat(const char *glyph, int count)
+void repeter(const char *motif, int compteur)
 {
-    for (int i = 0; i < count; i++) {
-        fputs(glyph, stdout);
+    for (int i = 0; i < compteur; i++) {
+        fputs(motif, stdout);
     }
 }
 
-void ui_separator(int width)
+void afficherSeparateur(int largeur)
 {
-    printf("%s", COL(DIM));
-    ui_repeat("─", width);
-    printf("%s\n", COL(RESET));
+    printf("%s", COULEUR(PALE));
+    repeter("─", largeur);
+    printf("%s\n", COULEUR(NORMAL));
 }
 
 /* Affiche un titre encadré. */
-void ui_title(const char *title)
+void afficherTitre(const char *titre)
 {
-    const int width = 62;
-    printf("\n%s╔", COL(CYAN));
-    ui_repeat("═", width);
-    printf("╗\n║  %s", COL(BOLD));
-    ui_pad(title, width - 2);
-    printf("%s%s║\n╚", COL(RESET), COL(CYAN));
-    ui_repeat("═", width);
-    printf("╝%s\n", COL(RESET));
+    const int largeur = 62;
+    printf("\n%s╔", COULEUR(CYAN));
+    repeter("═", largeur);
+    printf("╗\n║  %s", COULEUR(GRAS));
+    alignerGauche(titre, largeur - 2);
+    printf("%s%s║\n╚", COULEUR(NORMAL), COULEUR(CYAN));
+    repeter("═", largeur);
+    printf("╝%s\n", COULEUR(NORMAL));
 }
 
 /* Écrit value avec des espaces entre les milliers (ex : 1 286 097). */
-const char *ui_num(unsigned long value, char *buffer)
+const char *formaterNombre(unsigned long valeur, char *tampon)
 {
-    char digits[UI_NUM_BUF];
-    int len = snprintf(digits, sizeof digits, "%lu", value);
-    int pos = 0;
+    char chiffres[TAILLE_NOMBRE];
+    int longueur = snprintf(chiffres, sizeof chiffres, "%lu", valeur);
+    int position = 0;
 
-    for (int i = 0; i < len; i++) {
-        if (i > 0 && (len - i) % 3 == 0) {
-            buffer[pos++] = ' ';
+    for (int i = 0; i < longueur; i++) {
+        if (i > 0 && (longueur - i) % 3 == 0) {
+            tampon[position++] = ' ';
         }
-        buffer[pos++] = digits[i];
+        tampon[position++] = chiffres[i];
     }
-    buffer[pos] = '\0';
-    return buffer;
+    tampon[position] = '\0';
+    return tampon;
 }
 
 /* Pourcentage sans risque de division par zéro. */
-double ui_percent(unsigned long part, unsigned long total)
+double pourcentage(unsigned long partie, unsigned long total)
 {
-    return total == 0 ? 0.0 : 100.0 * (double)part / (double)total;
+    return total == 0 ? 0.0 : 100.0 * (double)partie / (double)total;
 }
 
 /* ------------------------- Libellés ------------------------- */
 
-const char *label_severity(int code)
+const char *libelleGravite(int code)
 {
     switch (code) {
     case 1: return "Indemne";
@@ -186,7 +186,7 @@ const char *label_severity(int code)
     }
 }
 
-const char *label_user_type(int code)
+const char *libelleTypeUsager(int code)
 {
     switch (code) {
     case 1: return "Conducteur";
@@ -196,7 +196,7 @@ const char *label_user_type(int code)
     }
 }
 
-const char *label_gender(int code)
+const char *libelleGenre(int code)
 {
     switch (code) {
     case 1: return "Masculin";
@@ -205,7 +205,7 @@ const char *label_gender(int code)
     }
 }
 
-const char *label_purpose(int code)
+const char *libelleTrajet(int code)
 {
     if (code <= 0) {
         return "Non renseigné";
@@ -221,7 +221,7 @@ const char *label_purpose(int code)
 }
 
 /* Places selon la nomenclature de l'ONISR. */
-const char *label_location(int code)
+const char *libellePlace(int code)
 {
     switch (code) {
     case 1:  return "Conducteur";

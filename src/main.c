@@ -26,24 +26,24 @@ static void afficherAide(const char *programme)
 
 int main(int argc, char *argv[])
 {
-    ui_init();
+    initAffichage();
 
     /* Il faut exactement 2 arguments : le mode et le fichier */
     if (argc != 3) {
         afficherAide(argv[0]);
-        fatal_error("2 arguments attendus (mode et fichier), %d reçu(s)", argc - 1);
+        erreurFatale("2 arguments attendus (mode et fichier), %d reçu(s)", argc - 1);
     }
 
     /* On lance le mode demandé (strcmp renvoie 0 si les chaînes sont égales) */
     if (strcmp(argv[1], "YEAR_DATA") == 0) {
-        year_data_run(argv[2]);
+        modeAnnees(argv[2]);
     } else if (strcmp(argv[1], "AGE_DATA") == 0) {
-        age_data_run(argv[2]);
+        modeAges(argv[2]);
     } else if (strcmp(argv[1], "CRASH_DATA") == 0) {
-        crash_data_run(argv[2]);
+        modeAccidents(argv[2]);
     } else {
         afficherAide(argv[0]);
-        fatal_error("mode inconnu '%s'", argv[1]);
+        erreurFatale("mode inconnu '%s'", argv[1]);
     }
 
     return 0;

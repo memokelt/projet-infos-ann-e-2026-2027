@@ -4,6 +4,6 @@
 #ifndef CRASH_DATA_H
 #define CRASH_DATA_H
 
-void crash_data_run(const char *path);
+void modeAccidents(const char *chemin);
 
 #endif

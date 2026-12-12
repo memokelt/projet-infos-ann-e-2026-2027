@@ -10,16 +10,16 @@
 
 #include <stdlib.h>
 
-uint64_t avl_make_key(uint16_t year, uint32_t collision_id)
+uint64_t creerCle(uint16_t annee, uint32_t id_accident)
 {
-    return (uint64_t)year * KEY_FACTOR + collision_id;
+    return (uint64_t)annee * FACTEUR_CLE + id_accident;
 }
 
 /* ---------------------- Création d'un nœud ---------------------- */
 
 Arbre *creerArbre(uint64_t cle)
 {
-    Arbre *noeud = xcalloc(1, sizeof(Arbre));  // malloc + vérification NULL
+    Arbre *noeud = allouer(1, sizeof(Arbre));  // malloc + vérification NULL
     noeud->cle = cle;
     noeud->vehicules = NULL;   // pas encore de véhicule
     noeud->fg = NULL;          // pas de fils à la création

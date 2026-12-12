@@ -20,15 +20,15 @@
 /* Filtres choisis par l'utilisateur (0 = tous). */
 typedef struct {
     int type;     /* 0, 1 conducteur, 2 passager, 3 piéton */
-    int gender;   /* 0, 1 masculin, 2 féminin */
-} Filters;
+    int genre;   /* 0, 1 masculin, 2 féminin */
+} Filtres;
 
 /* ----------------------------- Liste chaînée ----------------------------- */
 
 /* Crée un chaînon pour l'âge donné (compteurs à 0, pas de suivant). */
 static Chainon *creationChainon(uint8_t age)
 {
-    Chainon *c = xcalloc(1, sizeof(Chainon));   // malloc + vérification NULL, compteurs à 0
+    Chainon *c = allouer(1, sizeof(Chainon));   // malloc + vérification NULL, compteurs à 0
     c->age = age;
     c->suivant = NULL;
     return c;
@@ -90,79 +90,79 @@ static void libererListe(Chainon *pliste)
 
 /* Lit le fichier et construit la liste. *unknown reçoit le nombre de
  * victimes dont l'âge n'a pas pu être calculé. */
-static Chainon *load(const char *path, unsigned long *unknown)
+static Chainon *charger(const char *chemin, unsigned long *inconnus)
 {
-    CsvReader reader;
-    Record rec;
-    Chainon *head = NULL;
+    LecteurCsv lecteur;
+    Enregistrement enr;
+    Chainon *tete = NULL;
 
-    *unknown = 0;
-    csv_open(&reader, path);
-    while (csv_next(&reader, &rec)) {
-        int age = (int)rec.year - (int)rec.birth_year;
-        if (rec.birth_year == 0 || age < 0 || age > AGE_MAX) {
-            (*unknown)++;
+    *inconnus = 0;
+    ouvrirCsv(&lecteur, chemin);
+    while (lireEnregistrement(&lecteur, &enr)) {
+        int age = (int)enr.annee - (int)enr.annee_naissance;
+        if (enr.annee_naissance == 0 || age < 0 || age > AGE_MAX) {
+            (*inconnus)++;
             continue;
         }
-        int type = (rec.user_type >= 1 && rec.user_type <= 3) ? rec.user_type : 0;
-        int gender = (rec.gender == 1 || rec.gender == 2) ? rec.gender : 0;
+        int type = (enr.type_usager >= 1 && enr.type_usager <= 3) ? enr.type_usager : 0;
+        int genre = (enr.genre == 1 || enr.genre == 2) ? enr.genre : 0;
 
         Chainon *chainon;
-        head = ajouterAge(head, (uint8_t)age, &chainon);
-        chainon->count[type][gender]++;
+        tete = ajouterAge(tete, (uint8_t)age, &chainon);
+        chainon->compteur[type][genre]++;
     }
-    csv_close(&reader);
-    return head;
+    fermerCsv(&lecteur);
+    return tete;
 }
 
 /* ------------------------------ Calculs ------------------------------ */
 
 /* Somme des compteurs qui respectent les filtres type/genre
  * (0 = toutes les valeurs connues, les « non renseignés » sont exclus). */
-static unsigned long sum(const uint32_t count[NB_TYPES][NB_GENDERS], int type, int gender)
+static unsigned long somme(const uint32_t compteur[NB_TYPES][NB_GENRES], int type, int genre)
 {
     unsigned long total = 0;
     for (int t = 1; t < NB_TYPES; t++) {
-        for (int g = 1; g < NB_GENDERS; g++) {
-            if ((type == 0 || t == type) && (gender == 0 || g == gender)) {
-                total += count[t][g];
+        for (int g = 1; g < NB_GENRES; g++) {
+            if ((type == 0 || t == type) && (genre == 0 || g == genre)) {
+                total += compteur[t][g];
             }
         }
     }
     return total;
 }
 
-static void print_filters(const Filters *f)
+static void afficherFiltres(const Filtres *f)
 {
     printf("  Filtres : type = %s%s%s, genre = %s%s%s\n",
-           COL(BOLD), f->type ? label_user_type(f->type) : "Tous", COL(RESET),
-           COL(BOLD), f->gender ? label_gender(f->gender) : "Tous", COL(RESET));
+           COULEUR(GRAS), f->type ? libelleTypeUsager(f->type) : "Tous", COULEUR(NORMAL),
+           COULEUR(GRAS), f->genre ? libelleGenre(f->genre) : "Tous", COULEUR(NORMAL));
 }
 
 /* ------------------------- Vue 1 : pyramide par genre ------------------------- */
 
-#define HALF_WIDTH 28   /* largeur maximale d'une demi-barre */
+#define DEMI_LARGEUR 28   /* largeur maximale d'une demi-barre */
 
-static void show_gender_pyramid(const Chainon *head, const Filters *f)
+static void afficherPyramideGenres(const Chainon *tete, const Filtres *f)
 {
     /* La liste est triée du plus jeune au plus âgé, mais une pyramide
      * s'affiche avec les plus âgés en haut : on range donc les chaînons
      * dans un tableau pour pouvoir les parcourir à l'envers.
      * Il y a au plus AGE_MAX + 1 âges différents. */
-    const Chainon *nodes[AGE_MAX + 1];
+    const Chainon *chainons[AGE_MAX + 1];
     int nb = 0;
-    int show_men = (f->gender == 0 || f->gender == 1);
-    int show_women = (f->gender == 0 || f->gender == 2);
-    unsigned long total = 0, men = 0, women = 0;
-    double max_pct = 0.0;
-    char buf[UI_NUM_BUF];
+    int voir_hommes = (f->genre == 0 || f->genre == 1);
+    int voir_femmes = (f->genre == 0 || f->genre == 2);
+    unsigned long total = 0, hommes = 0, femmes = 0;
+    double max_pourcent = 0.0;
+    char chaine[TAILLE_NOMBRE];
 
     /* 1er passage : remplir le tableau et calculer les totaux */
-    for (const Chainon *n = head; n != NULL; n = n->suivant) {
-        nodes[nb++] = n;
-        total += sum(n->count, f->type, f->gender);
-        men += sum(n->count, f->type, 1);
-        women += sum(n->count, f->type, 2);
+    for (const Chainon *n = tete; n != NULL; n = n->suivant) {
+        chainons[nb++] = n;
+        total += somme(n->compteur, f->type, f->genre);
+        hommes += somme(n->compteur, f->type, 1);
+        femmes += somme(n->compteur, f->type, 2);
     }
     if (total == 0) {
         printf("\n  Aucune victime ne correspond à ces filtres.\n");
@@ -170,75 +170,75 @@ static void show_gender_pyramid(const Chainon *head, const Filters *f)
     }
     /* 2e passage : plus grand pourcentage (pour mettre les barres à l'échelle) */
     for (int i = 0; i < nb; i++) {
-        double m = show_men ? ui_percent(sum(nodes[i]->count, f->type, 1), total) : 0;
-        double w = show_women ? ui_percent(sum(nodes[i]->count, f->type, 2), total) : 0;
-        max_pct = (m > max_pct) ? m : max_pct;
-        max_pct = (w > max_pct) ? w : max_pct;
+        double m = voir_hommes ? pourcentage(somme(chainons[i]->compteur, f->type, 1), total) : 0;
+        double w = voir_femmes ? pourcentage(somme(chainons[i]->compteur, f->type, 2), total) : 0;
+        max_pourcent = (m > max_pourcent) ? m : max_pourcent;
+        max_pourcent = (w > max_pourcent) ? w : max_pourcent;
     }
 
-    ui_title("Pyramide des âges par genre");
-    print_filters(f);
-    printf("\n  %s  Âge   %s", COL(BOLD), COL(BLUE));
-    ui_pad_left("Hommes", HALF_WIDTH + 8);
-    printf("%s │ %s", COL(RESET), COL(MAGENTA));
-    ui_pad("Femmes", HALF_WIDTH + 8);
-    printf("%s\n", COL(RESET));
+    afficherTitre("Pyramide des âges par genre");
+    afficherFiltres(f);
+    printf("\n  %s  Âge   %s", COULEUR(GRAS), COULEUR(BLEU));
+    alignerDroite("Hommes", DEMI_LARGEUR + 8);
+    printf("%s │ %s", COULEUR(NORMAL), COULEUR(MAGENTA));
+    alignerGauche("Femmes", DEMI_LARGEUR + 8);
+    printf("%s\n", COULEUR(NORMAL));
 
     /* Affichage du plus âgé (en haut) au plus jeune (en bas) */
     for (int i = nb - 1; i >= 0; i--) {
-        double m = ui_percent(sum(nodes[i]->count, f->type, 1), total);
-        double w = ui_percent(sum(nodes[i]->count, f->type, 2), total);
-        int len_m = (int)(m / max_pct * HALF_WIDTH + 0.5);
-        int len_w = (int)(w / max_pct * HALF_WIDTH + 0.5);
+        double m = pourcentage(somme(chainons[i]->compteur, f->type, 1), total);
+        double w = pourcentage(somme(chainons[i]->compteur, f->type, 2), total);
+        int long_h = (int)(m / max_pourcent * DEMI_LARGEUR + 0.5);
+        int long_f = (int)(w / max_pourcent * DEMI_LARGEUR + 0.5);
 
-        printf("  %5d   ", nodes[i]->age);
-        if (show_men) {
-            printf("%6.2f%% %s", m, COL(BLUE));
-            ui_repeat(" ", HALF_WIDTH - len_m);
-            ui_repeat("█", len_m);
-            printf("%s", COL(RESET));
+        printf("  %5d   ", chainons[i]->age);
+        if (voir_hommes) {
+            printf("%6.2f%% %s", m, COULEUR(BLEU));
+            repeter(" ", DEMI_LARGEUR - long_h);
+            repeter("█", long_h);
+            printf("%s", COULEUR(NORMAL));
         } else {
-            ui_repeat(" ", HALF_WIDTH + 8);
+            repeter(" ", DEMI_LARGEUR + 8);
         }
         printf(" │ ");
-        if (show_women) {
-            printf("%s", COL(MAGENTA));
-            ui_repeat("█", len_w);
-            printf("%s", COL(RESET));
-            ui_repeat(" ", HALF_WIDTH - len_w);
+        if (voir_femmes) {
+            printf("%s", COULEUR(MAGENTA));
+            repeter("█", long_f);
+            printf("%s", COULEUR(NORMAL));
+            repeter(" ", DEMI_LARGEUR - long_f);
             printf(" %6.2f%%", w);
         }
         printf("\n");
     }
 
-    printf("\n  Total de la sélection : %s victimes", ui_num(total, buf));
-    if (show_men && show_women) {
-        printf("  (hommes %.1f %%, ", ui_percent(men, total));
-        printf("femmes %.1f %%)", ui_percent(women, total));
+    printf("\n  Total de la sélection : %s victimes", formaterNombre(total, chaine));
+    if (voir_hommes && voir_femmes) {
+        printf("  (hommes %.1f %%, ", pourcentage(hommes, total));
+        printf("femmes %.1f %%)", pourcentage(femmes, total));
     }
     printf("\n");
 }
 
 /* ---------------------- Vue 2 : répartition par type ---------------------- */
 
-#define BAR_WIDTH 36
+#define LARGEUR_BARRE 36
 
-static const char *TYPE_COLORS[NB_TYPES] = { DIM, BLUE, GREEN, YELLOW };
-static const char *TYPE_GLYPHS[NB_TYPES] = { " ", "█", "▓", "░" };
+static const char *COULEURS_TYPES[NB_TYPES] = { PALE, BLEU, VERT, JAUNE };
+static const char *SYMBOLES_TYPES[NB_TYPES] = { " ", "█", "▓", "░" };
 
-static void show_type_distribution(const Chainon *head, const Filters *f)
+static void afficherRepartitionTypes(const Chainon *tete, const Filtres *f)
 {
-    unsigned long total = 0, max_age_total = 0, per_type[NB_TYPES] = { 0 };
-    char buf[UI_NUM_BUF];
+    unsigned long total = 0, max_total_age = 0, par_type[NB_TYPES] = { 0 };
+    char chaine[TAILLE_NOMBRE];
 
     /* 1er passage : totaux (pour les pourcentages et l'échelle des barres) */
-    for (const Chainon *n = head; n != NULL; n = n->suivant) {
-        unsigned long s = sum(n->count, f->type, f->gender);
+    for (const Chainon *n = tete; n != NULL; n = n->suivant) {
+        unsigned long s = somme(n->compteur, f->type, f->genre);
         total += s;
-        max_age_total = (s > max_age_total) ? s : max_age_total;
+        max_total_age = (s > max_total_age) ? s : max_total_age;
         for (int t = 1; t < NB_TYPES; t++) {
             if (f->type == 0 || f->type == t) {
-                per_type[t] += sum(n->count, t, f->gender);
+                par_type[t] += somme(n->compteur, t, f->genre);
             }
         }
     }
@@ -247,138 +247,138 @@ static void show_type_distribution(const Chainon *head, const Filters *f)
         return;
     }
 
-    ui_title("Répartition par âge et type d'usager");
-    print_filters(f);
+    afficherTitre("Répartition par âge et type d'usager");
+    afficherFiltres(f);
     printf("  Légende : ");
     for (int t = 1; t < NB_TYPES; t++) {
-        printf("%s%s%s%s %s   ", COL(TYPE_COLORS[t]), TYPE_GLYPHS[t], TYPE_GLYPHS[t],
-               COL(RESET), label_user_type(t));
+        printf("%s%s%s%s %s   ", COULEUR(COULEURS_TYPES[t]), SYMBOLES_TYPES[t], SYMBOLES_TYPES[t],
+               COULEUR(NORMAL), libelleTypeUsager(t));
     }
     printf("\n  (pourcentages calculés sur l'ensemble de la sélection)\n\n");
-    printf("  %s  Âge   Conduct.  Passager    Piéton     Total%s\n", COL(BOLD), COL(RESET));
-    ui_separator(52 + BAR_WIDTH);
+    printf("  %s  Âge   Conduct.  Passager    Piéton     Total%s\n", COULEUR(GRAS), COULEUR(NORMAL));
+    afficherSeparateur(52 + LARGEUR_BARRE);
 
     /* 2e passage : une ligne par âge, du plus jeune au plus âgé */
-    for (const Chainon *n = head; n != NULL; n = n->suivant) {
-        unsigned long age_total = sum(n->count, f->type, f->gender);
+    for (const Chainon *n = tete; n != NULL; n = n->suivant) {
+        unsigned long total_age = somme(n->compteur, f->type, f->genre);
 
         printf("  %5d ", n->age);
         for (int t = 1; t < NB_TYPES; t++) {
             if (f->type == 0 || f->type == t) {
-                printf(" %8.2f%%", ui_percent(sum(n->count, t, f->gender), total));
+                printf(" %8.2f%%", pourcentage(somme(n->compteur, t, f->genre), total));
             } else {
                 printf("         -");
             }
         }
-        printf(" %8.2f%%  ", ui_percent(age_total, total));
+        printf(" %8.2f%%  ", pourcentage(total_age, total));
 
         /* Barre empilée : longueur ∝ total de cet âge, découpée par type.
          * On arrondit les longueurs cumulées pour que la somme soit exacte. */
-        double scale = (double)BAR_WIDTH / (double)max_age_total;
+        double echelle = (double)LARGEUR_BARRE / (double)max_total_age;
         unsigned long cumul = 0;
-        int drawn = 0;
+        int dessine = 0;
         for (int t = 1; t < NB_TYPES; t++) {
             if (f->type != 0 && f->type != t) {
                 continue;
             }
-            cumul += sum(n->count, t, f->gender);
-            int end = (int)(cumul * scale + 0.5);
-            printf("%s", COL(TYPE_COLORS[t]));
-            ui_repeat(TYPE_GLYPHS[t], end - drawn);
-            printf("%s", COL(RESET));
-            drawn = end;
+            cumul += somme(n->compteur, t, f->genre);
+            int fin = (int)(cumul * echelle + 0.5);
+            printf("%s", COULEUR(COULEURS_TYPES[t]));
+            repeter(SYMBOLES_TYPES[t], fin - dessine);
+            printf("%s", COULEUR(NORMAL));
+            dessine = fin;
         }
         printf("\n");
     }
-    ui_separator(52 + BAR_WIDTH);
-    printf("  %sTotal ", COL(BOLD));
+    afficherSeparateur(52 + LARGEUR_BARRE);
+    printf("  %sTotal ", COULEUR(GRAS));
     for (int t = 1; t < NB_TYPES; t++) {
-        printf(" %8.2f%%", ui_percent(per_type[t], total));
+        printf(" %8.2f%%", pourcentage(par_type[t], total));
     }
-    printf("   100.00%%%s\n", COL(RESET));
-    printf("\n  Total de la sélection : %s victimes\n", ui_num(total, buf));
+    printf("   100.00%%%s\n", COULEUR(NORMAL));
+    printf("\n  Total de la sélection : %s victimes\n", formaterNombre(total, chaine));
 }
 
 /* ------------------------------ Menu ------------------------------ */
 
-static int ask_filters(Filters *f)
+static int demanderFiltres(Filtres *f)
 {
-    long value;
+    long valeur;
     printf("\n  Type d'usager : 0 = tous, 1 = conducteurs, 2 = passagers, 3 = piétons\n");
-    if (!ui_read_long("  Votre choix : ", 0, 3, &value)) {
+    if (!lireEntier("  Votre choix : ", 0, 3, &valeur)) {
         return 0;
     }
-    f->type = (int)value;
+    f->type = (int)valeur;
     printf("  Genre : 0 = tous, 1 = hommes, 2 = femmes\n");
-    if (!ui_read_long("  Votre choix : ", 0, 2, &value)) {
+    if (!lireEntier("  Votre choix : ", 0, 2, &valeur)) {
         return 0;
     }
-    f->gender = (int)value;
+    f->genre = (int)valeur;
     return 1;
 }
 
-void age_data_run(const char *path)
+void modeAges(const char *chemin)
 {
-    unsigned long unknown;
-    Chainon *head = load(path, &unknown);
-    Filters filters = { 0, 0 };
-    char buf[UI_NUM_BUF];
+    unsigned long inconnus;
+    Chainon *tete = charger(chemin, &inconnus);
+    Filtres filtres = { 0, 0 };
+    char chaine[TAILLE_NOMBRE];
 
     /* Infos générales */
-    unsigned long known = 0;
+    unsigned long connus = 0;
     int nb_ages = 0;
-    for (const Chainon *n = head; n != NULL; n = n->suivant) {
+    for (const Chainon *n = tete; n != NULL; n = n->suivant) {
         for (int t = 0; t < NB_TYPES; t++) {
-            for (int g = 0; g < NB_GENDERS; g++) {
-                known += n->count[t][g];
+            for (int g = 0; g < NB_GENRES; g++) {
+                connus += n->compteur[t][g];
             }
         }
         nb_ages++;
     }
 
-    ui_title("CRASH TECH — Statistiques par âge");
-    printf("  %s victimes d'âge connu, réparties sur %d âges différents", ui_num(known, buf), nb_ages);
-    if (head != NULL) {
-        printf(" (de %d à ", head->age);
-        const Chainon *last = head;
-        while (last->suivant != NULL) {
-            last = last->suivant;
+    afficherTitre("CRASH TECH — Statistiques par âge");
+    printf("  %s victimes d'âge connu, réparties sur %d âges différents", formaterNombre(connus, chaine), nb_ages);
+    if (tete != NULL) {
+        printf(" (de %d à ", tete->age);
+        const Chainon *dernier = tete;
+        while (dernier->suivant != NULL) {
+            dernier = dernier->suivant;
         }
-        printf("%d ans)", last->age);
+        printf("%d ans)", dernier->age);
     }
     printf(".\n");
-    if (unknown > 0) {
+    if (inconnus > 0) {
         printf("  %s%s victime(s) ignorée(s) : année de naissance absente ou incohérente.%s\n",
-               COL(DIM), ui_num(unknown, buf), COL(RESET));
+               COULEUR(PALE), formaterNombre(inconnus, chaine), COULEUR(NORMAL));
     }
     printf("  %sLes victimes dont le type ou le genre n'est pas renseigné sont exclues\n"
-           "  des pourcentages.%s\n", COL(DIM), COL(RESET));
+           "  des pourcentages.%s\n", COULEUR(PALE), COULEUR(NORMAL));
 
-    if (head == NULL) {
+    if (tete == NULL) {
         printf("  Aucune donnée d'âge exploitable.\n");
         return;
     }
 
-    long choice;
+    long choix;
     for (;;) {
         printf("\n");
-        print_filters(&filters);
-        printf("  %s1%s. Pyramide des âges par genre\n", COL(CYAN), COL(RESET));
-        printf("  %s2%s. Répartition par type d'usager\n", COL(CYAN), COL(RESET));
-        printf("  %s3%s. Modifier les filtres (type d'usager / genre)\n", COL(CYAN), COL(RESET));
-        printf("  %s0%s. Quitter\n", COL(CYAN), COL(RESET));
-        if (!ui_read_long("  Votre choix : ", 0, 3, &choice) || choice == 0) {
+        afficherFiltres(&filtres);
+        printf("  %s1%s. Pyramide des âges par genre\n", COULEUR(CYAN), COULEUR(NORMAL));
+        printf("  %s2%s. Répartition par type d'usager\n", COULEUR(CYAN), COULEUR(NORMAL));
+        printf("  %s3%s. Modifier les filtres (type d'usager / genre)\n", COULEUR(CYAN), COULEUR(NORMAL));
+        printf("  %s0%s. Quitter\n", COULEUR(CYAN), COULEUR(NORMAL));
+        if (!lireEntier("  Votre choix : ", 0, 3, &choix) || choix == 0) {
             break;
         }
-        if (choice == 1) {
-            show_gender_pyramid(head, &filters);
-        } else if (choice == 2) {
-            show_type_distribution(head, &filters);
-        } else if (!ask_filters(&filters)) {
+        if (choix == 1) {
+            afficherPyramideGenres(tete, &filtres);
+        } else if (choix == 2) {
+            afficherRepartitionTypes(tete, &filtres);
+        } else if (!demanderFiltres(&filtres)) {
             break;
         }
     }
 
-    libererListe(head);
+    libererListe(tete);
     printf("  Au revoir !\n");
 }

@@ -8,12 +8,12 @@
 #include <stdlib.h>
 
 /* Crée un véhicule (sans victime, sans suivant). */
-static Vehicle *creationVehicule(uint16_t id, int8_t purpose)
+static Vehicule *creationVehicule(uint16_t id, int8_t trajet)
 {
-    Vehicle *v = xcalloc(1, sizeof(Vehicle));   // malloc + vérification NULL
+    Vehicule *v = allouer(1, sizeof(Vehicule));   // malloc + vérification NULL
     v->id = id;
-    v->purpose = purpose;
-    v->victims = NULL;
+    v->trajet = trajet;
+    v->victimes = NULL;
     v->suivant = NULL;
     return v;
 }
@@ -26,14 +26,14 @@ static Vehicle *creationVehicule(uint16_t id, int8_t purpose)
  * Le type de trajet est renseigné sur la ligne du conducteur et vaut
  * souvent 0 pour les passagers : on garde la première valeur > 0.
  */
-Vehicle *ajouterVehicule(Vehicle *pliste, uint16_t id, int8_t purpose, Vehicle **trouve)
+Vehicule *ajouterVehicule(Vehicule *pliste, uint16_t id, int8_t trajet, Vehicule **trouve)
 {
-    Vehicle *nouveau;
-    Vehicle *p1;
+    Vehicule *nouveau;
+    Vehicule *p1;
 
     /* Cas 1 : liste vide ou id plus petit que le premier -> insertion en tête */
     if (pliste == NULL || id < pliste->id) {
-        nouveau = creationVehicule(id, purpose);
+        nouveau = creationVehicule(id, trajet);
         nouveau->suivant = pliste;
         *trouve = nouveau;
         return nouveau;
@@ -50,15 +50,15 @@ Vehicle *ajouterVehicule(Vehicle *pliste, uint16_t id, int8_t purpose, Vehicle *
         p1 = p1->suivant;
     }
     if (p1->id == id) {
-        if (p1->purpose <= 0 && purpose > 0) {
-            p1->purpose = purpose;
+        if (p1->trajet <= 0 && trajet > 0) {
+            p1->trajet = trajet;
         }
         *trouve = p1;
         return pliste;
     }
 
     /* Cas 4 : insertion après p1 */
-    nouveau = creationVehicule(id, purpose);
+    nouveau = creationVehicule(id, trajet);
     nouveau->suivant = p1->suivant;
     p1->suivant = nouveau;
     *trouve = nouveau;
@@ -67,10 +67,10 @@ Vehicle *ajouterVehicule(Vehicle *pliste, uint16_t id, int8_t purpose, Vehicle *
 
 /* Ajoute une victime en fin de liste (on garde l'ordre du fichier).
  * Renvoie la tête de liste. */
-Victim *insertFin(Victim *pliste, Victim donnees)
+Victime *insertFin(Victime *pliste, Victime donnees)
 {
-    Victim *nouveau = xcalloc(1, sizeof(Victim));
-    Victim *p1;
+    Victime *nouveau = allouer(1, sizeof(Victime));
+    Victime *p1;
 
     *nouveau = donnees;
     nouveau->suivant = NULL;
@@ -87,17 +87,17 @@ Victim *insertFin(Victim *pliste, Victim donnees)
 }
 
 /* Libère tous les véhicules de la liste et leurs victimes. */
-void libererVehicules(Vehicle *pliste)
+void libererVehicules(Vehicule *pliste)
 {
-    Vehicle *v;
-    Victim *p;
-    Victim *p1;
+    Vehicule *v;
+    Victime *p;
+    Victime *p1;
 
     while (pliste != NULL) {
         v = pliste;
         pliste = pliste->suivant;
 
-        p = v->victims;            // on libère d'abord les victimes du véhicule
+        p = v->victimes;            // on libère d'abord les victimes du véhicule
         while (p != NULL) {
             p1 = p;
             p = p->suivant;
